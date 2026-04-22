@@ -21,10 +21,24 @@ class DealsModule:
         return []
 
     def get_deal(self, deal_id: int) -> Optional[DealConfig]:
-        """获取优惠套餐的详细配置信息"""
+        """获取优惠套餐的详细配置信息 (GET)"""
         from ..types.deals import DealConfig # 运行时仍需导入
-        params = {"dealId": deal_id, "storeId": self.client.session_data.get("store_id", 4106)}
+        params = {"dealId": deal_id, "storeId": self.client.session_data.get("store_id")}
         res = self.client.get_trpc("deals.getDeal", params, referer="/order/specials")
+        if res.status_code == 200:
+            data = res.json().get("result", {}).get("data", {}).get("json", {})
+            return DealConfig(**data)
+        return None
+
+    def get_deal_by_id(self, deal_id: int, store_id: int = None) -> Optional[DealConfig]:
+        """初始化/获取优惠套餐配置信息 (POST)"""
+        from ..types.deals import DealConfig
+        if not store_id:
+            store_id = self.client.session_data.get("store_id")
+            
+        payload = {"storeId": store_id, "dealId": deal_id}
+        # 注意：这是一个 POST 请求，用于激活或备案正在选配的 Deal
+        res = self.client.post_trpc("deals.getDealById", payload, referer="/order/specials")
         if res.status_code == 200:
             data = res.json().get("result", {}).get("data", {}).get("json", {})
             return DealConfig(**data)

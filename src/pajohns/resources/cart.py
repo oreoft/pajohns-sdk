@@ -13,63 +13,52 @@ class CartModule:
         self.client = client
 
     def _prepare_cart_payload(self, reset_id: bool = False) -> Dict[str, Any]:
-        """准备发送给 API 的 currentCartState，确保空状态能覆盖服务端"""
+        """准备最简、最稳健的 currentCartState，复刻浏览器行为"""
         shopcart_id = None if reset_id else self.client.session_data.get("shopcart_id")
+        store_id = self.client.session_data.get("store_id")
         
-        if not self.client.cart_state or reset_id:
-            return {
-                "shopcartId": shopcart_id,
-                "storeId": self.client.session_data.get("store_id", 4106),
-                "orderType": "CARRYOUT",
-                "products": [],
-                "deals": [],
-                "optOutPromoIds": [],
-                "discountPromos": [],
-                "trackingPromos": []
-            }
-        
-        # 即使有状态，也确保 products 和 deals 是列表格式
-        state_dict = self.client.cart_state.model_dump(by_alias=True, exclude_none=True)
-        if "products" not in state_dict: state_dict["products"] = []
-        if "deals" not in state_dict: state_dict["deals"] = []
-        
-        # 确保基础结构完整，API 有时对缺失字段敏感
-        def patch_product(p):
-            for section in ["sectionWhole", "sectionOne", "sectionTwo"]:
-                if section not in p:
-                    p[section] = {"toppings": []} if "Whole" in section else None
-            if "instructions" not in p: p["instructions"] = []
-            if "productModificationCodes" not in p: p["productModificationCodes"] = []
-            if "sides" not in p: p["sides"] = []
-            if "papaSized" not in p: p["papaSized"] = False
-            if "productConfigurationId" not in p: p["productConfigurationId"] = 0
+        if not store_id:
+            logger.warning("⚠️ 尝试准备购物车 Payload，但当前未选择门店。")
+            
+        existing_products = []
+        existing_deals = []
+        if self.client.cart_state:
+            state_dict = self.client.cart_state.model_dump(by_alias=True, exclude_none=True)
+            existing_products = state_dict.get("products", [])
+            existing_deals = state_dict.get("deals", [])
 
-        if "products" in state_dict:
-            for p in state_dict["products"]:
-                patch_product(p)
-
-        if "deals" in state_dict:
-            for d in state_dict["deals"]:
-                if "products" in d:
-                    for dp in d["products"]:
-                        patch_product(dp)
-
-        return state_dict
+        return {
+            "shopcartId": shopcart_id,
+            "storeId": store_id,
+            "orderType": self.client.session_data.get("order_type", "CARRYOUT"),
+            "products": existing_products,
+            "deals": existing_deals,
+            "optOutPromoIds": [],
+            "discountPromos": [],
+            "trackingPromos": []
+        }
 
     def _handle_cart_response(self, response_json: Dict[str, Any]) -> Optional[CartState]:
         """统一处理加购/刷新的响应"""
         try:
-            cart_res = CartResponse(**response_json)
-            self.client.cart_state = cart_res.state
-            self.client.cart_price = cart_res.price
+            # 兼容处理：有些响应直接是 json 对象，有些包在 json 字段里
+            data = response_json.get("json", response_json) if isinstance(response_json, dict) else response_json
             
-            # 关键：捕获并保存新的 shopcartId，绝不让 ID 链路断开
-            if cart_res.state and cart_res.state.shopcart_id:
-                old_id = self.client.session_data.get("shopcart_id")
-                new_id = cart_res.state.shopcart_id
-                if old_id != new_id:
-                    logger.debug(f"🔄 ShopcartId 发生漂移: {old_id} -> {new_id}")
-                    self.client.session_data["shopcart_id"] = new_id
+            # 提取 state
+            state_data = data.get("state", data) if isinstance(data, dict) else {}
+            if not state_data:
+                return None
+                
+            self.client.cart_state = CartState.model_validate(state_data)
+            
+            # 提取 price
+            price_data = data.get("price", {})
+            if price_data:
+                self.client.cart_price = CartPrice.model_validate(price_data)
+            
+            # 关键：捕获并保存新的 shopcartId
+            if self.client.cart_state.shopcart_id:
+                self.client.session_data["shopcart_id"] = self.client.cart_state.shopcart_id
                 
             self.client.save_session()
             return self.client.cart_state
@@ -78,97 +67,147 @@ class CartModule:
             return None
 
     def refresh(self) -> Optional[CartState]:
-        """全量同步并更新本地购物车状态 (使用扁平化 Payload)"""
-        # refreshItemsInCart 要求直接铺开 currentCartState 的所有字段
+        """全量同步并更新本地购物车状态"""
         payload = self._prepare_cart_payload()
         res = self.client.post_trpc("cart.refreshItemsInCart", payload)
         if res.status_code == 200:
-            data = res.json().get("result", {}).get("data", {}).get("json", {})
+            data = res.json().get("result", {}).get("data", {})
             return self._handle_cart_response(data)
-        else:
-            logger.error(f"购物车同步失败: {res.status_code} - {res.text}")
         return None
 
     def _format_product(self, product_data: Any) -> Dict[str, Any]:
         """统一格式化产品数据，确保符合 API 规范"""
-        from ..types.deals import DealProductSelection, ToppingSelection
-        
-        # 如果是模型，先转为字典 (使用别名)
         if hasattr(product_data, "model_dump"):
             p = product_data.model_dump(by_alias=True, exclude_none=True)
         elif isinstance(product_data, dict):
             p = product_data.copy()
         else:
-            raise ValueError(f"不支持的产品数据类型: {type(product_data)}")
-        
-        # 智能识别酱料 ID (通常 > 400 且在可用酱料列表中，或根据已知 ID 识别)
-        # 这里为了稳健，如果 toppings 中出现了常见的酱料 ID，我们将其移动到 sauceId
-        sauce_ids = {731, 426, 503, 429, 428}
-        
-        # 处理 sectionWhole/One/Two
-        if "sectionWhole" not in p:
-            toppings = p.pop("toppings", [])
-            formatted_toppings = []
-            final_sauce_id = p.get("sauceId") or 429
-            
-            for t in toppings:
-                t_id = t if isinstance(t, int) else (t.get("toppingId") if isinstance(t, dict) else getattr(t, "topping_id", None))
-                
-                if t_id in sauce_ids:
-                    final_sauce_id = t_id
-                    continue
-                
-                # 浏览器标准：如果 toppingSide 是 WHOLE 且 quantity 是 1，直接发 ID
-                formatted_toppings.append(t_id)
-            
-            p["sectionWhole"] = {"toppings": formatted_toppings}
-            p["sauceId"] = final_sauce_id
+            p = {"sku": product_data, "quantity": 1}
 
-        # 浏览器标准：sectionOne 和 sectionTwo 必须是 {"toppings": []}
-        if p.get("sectionOne") is None: p["sectionOne"] = {"toppings": []}
-        if p.get("sectionTwo") is None: p["sectionTwo"] = {"toppings": []}
+        # 1. 处理配料和底酱
+        toppings_raw = p.pop("toppings", [])
+        if "modifications" in p:
+            mods = p.pop("modifications")
+            if isinstance(mods, dict):
+                if "toppings" in mods: toppings_raw = mods["toppings"]
+                if "crustType" in mods: 
+                    p["productModificationCodes"] = [mods["crustType"]]
+                if "sauce" in mods:
+                    p["sauceId"] = mods["sauce"]
+
+        formatted_toppings = []
+        sauce_ids = {429, 426, 425, 424, 423}
+        final_sauce_id = p.get("sauceId") or 429
         
-        # 处理必填默认字段
-        defaults = {
-            "instructions": [
+        for t in toppings_raw:
+            t_id = t if isinstance(t, int) else (t.get("id") if isinstance(t, dict) else t.get("toppingId", None))
+            if t_id in sauce_ids:
+                final_sauce_id = t_id
+                continue
+            if t_id:
+                formatted_toppings.append(t_id)
+        
+        p["sectionWhole"] = {"toppings": formatted_toppings}
+        p["sauceId"] = final_sauce_id
+        p["sectionOne"] = p.get("sectionOne", {"toppings": []})
+        p["sectionTwo"] = p.get("sectionTwo", {"toppings": []})
+        
+        # 2. 注入默认制作要求 (Bake, Cut, Portion, Cheese)
+        if "instructions" not in p:
+            p["instructions"] = [
                 {"groupId": 3, "detailId": 58},
                 {"groupId": 4, "detailId": 10},
                 {"groupId": 1, "detailId": 1},
                 {"groupId": 2, "detailId": 5}
-            ],
-            "productModificationCodes": [],
-            "sides": [],
-            "papaSized": False,
-            "productConfigurationId": 0,
-            "quantity": p.get("quantity", 1),
-        }
-        for key, val in defaults.items():
-            if key not in p:
-                p[key] = val
+            ]
+        
+        p["productModificationCodes"] = p.get("productModificationCodes", [])
+        p["sides"] = p.get("sides", [])
+        p["papaSized"] = p.get("papaSized", False)
+        p["productConfigurationId"] = p.get("productConfigurationId", 0)
+        p["quantity"] = p.get("quantity", 1)
         
         return p
 
-    def add_deal(self, deal_id: int, products: List[Any], promo_code: Optional[str] = None) -> Optional[CartState]:
-        """优惠套餐加购"""
-        formatted_products = [self._format_product(p) for p in products]
+    def add_deal(self, deal_id: int, quantity: int = 1, options: Dict[str, Any] = None) -> Optional[CartState]:
+        """根据 Deal 规则动态加购（摒弃写死的 products 数组）"""
+        if options is None:
+            options = {}
+            
+        store_id = self.client.session_data.get("store_id")
+        if not store_id:
+            print("⚠️ 警告: 会话中缺少 store_id，请先调用 location.set_store()")
+            
+        # 1. 模拟浏览器行为：先用 POST 请求激活(备案)这个 Deal 会话
+        self.client.deals.get_deal_by_id(deal_id)
+        
+        # 2. 获取该 Deal 的配置详情
+        deal_config = self.client.deals.get_deal(deal_id)
+        if not deal_config:
+            raise ValueError(f"无法获取优惠 ID {deal_id} 的配置信息")
+            
+        # 3. 提取 Promo Code
+        promo_code = deal_config.offer_code
+        
+        # 4. 根据配置和用户 options 动态生成 products 数组
+        products_input = options.get("products", [])
+        
+        # 如果用户没有传任何具体产品，根据套餐规则自动挑默认的 SKU
+        if not products_input:
+            for step in deal_config.steps:
+                for _ in range(step.quantity):
+                    pg_id = step.product_group_ids[0]
+                    pg = next((g for g in deal_config.product_groups if g.product_group_id == pg_id), None)
+                    if pg and pg.product_skus:
+                        sku = pg.product_skus[0] if isinstance(pg.product_skus, list) else list(pg.product_skus.values())[0]
+                        # 把外层 options 里的配料直接带给第一个披萨（这是一个简单化策略）
+                        p = {"sku": sku}
+                        if "toppings" in options:
+                            p["toppings"] = options["toppings"]
+                        products_input.append(p)
+                        
+        formatted_products = []
+        for i, p_input in enumerate(products_input):
+            # 找到该步骤对应的最大配料限制
+            step_idx = i if i < len(deal_config.steps) else len(deal_config.steps) - 1
+            pg_id = deal_config.steps[step_idx].product_group_ids[0]
+            pg = next((g for g in deal_config.product_groups if g.product_group_id == pg_id), None)
+            max_toppings = pg.max_toppings if pg else 7
+            
+            formatted_p = self._format_product(p_input)
+            
+            # 自动裁剪配料
+            tops = formatted_p.get("sectionWhole", {}).get("toppings", [])
+            if len(tops) > max_toppings:
+                logger.warning(f"⚠️ 产品 {i+1} 配料超限，已自动裁剪至 {max_toppings} 个。")
+                formatted_p["sectionWhole"]["toppings"] = tops[:max_toppings]
+                
+            formatted_products.append(formatted_p)
+
+        # 5. 构建 Payload
         payload = {
             "dealId": deal_id,
-            "quantity": 1,
-            "products": formatted_products,
-            "currentCartState": self._prepare_cart_payload(reset_id=True), # 强制重置
+            "quantity": quantity,
+            "currentCartState": self._prepare_cart_payload(),
             "promoCode": promo_code,
+            "products": formatted_products,
             "vendorRewardId": None
         }
         
-        import json
-        logger.debug(f"加购优惠 Payload: {json.dumps(payload, indent=2)}")
+        # 这个请求使用特殊的 meta，完全复刻您的抓包
+        raw_payload = {
+            "json": payload,
+            "meta": {"values": {"vendorRewardId": ["undefined"]}}
+        }
         
-        res = self.client.post_trpc("cart.addToCartWithDeal", payload, referer="/order/specials")
+        logger.debug(f"📤 发送加购请求 (Deal: {deal_id}): {promo_code}")
+        res = self.client.post_trpc("cart.addToCartWithDeal", raw_payload)
+        
         if res.status_code == 200:
-            data = res.json().get("result", {}).get("data", {}).get("json", {})
+            data = res.json().get("result", {}).get("data", {})
             return self._handle_cart_response(data)
-        else:
-            logger.error(f"加购优惠失败: {res.status_code} - {res.text}")
+            
+        logger.error(f"❌ 加购失败 (状态码: {res.status_code}): {res.text}")
         return None
 
     def add_item(self, sku: str, quantity: int = 1, **kwargs) -> Optional[CartState]:

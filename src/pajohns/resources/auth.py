@@ -1,3 +1,4 @@
+import logging
 from typing import List, Optional, Dict, Any, TYPE_CHECKING
 from ..types import UserProfile, OrderHistoryItem
 
@@ -30,10 +31,7 @@ class AuthModule:
             store_id = self.client.session_data.get("storeId")
         if not store_id and self.client.cart_state:
             store_id = self.client.cart_state.store_id
-        
-        # 默认回退到 4106 (可能需要更好的回退策略)
-        store_id = store_id or 4106
-        
+
         res = self.client.get_trpc("customer.getPastOrdersByStore", {"storeId": store_id, "customerId": customer_id})
         if res.status_code == 200:
             orders_data = res.json().get("result", {}).get("data", {}).get("json", [])

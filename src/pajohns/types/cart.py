@@ -1,18 +1,19 @@
-from pydantic import BaseModel, Field
+from pydantic import Field
+from .base import PajohnsBaseModel
 from typing import List, Optional, Dict, Any
 
-class ToppingSection(BaseModel):
+class ToppingSection(PajohnsBaseModel):
     toppings: List[int] = Field(default_factory=list)
 
-class Instruction(BaseModel):
+class Instruction(PajohnsBaseModel):
     group_id: int = Field(..., alias="groupId")
     detail_id: int = Field(..., alias="detailId")
 
-class StatusMessage(BaseModel):
+class StatusMessage(PajohnsBaseModel):
     code: str
     description: Optional[str] = None
 
-class DiscountPromo(BaseModel):
+class DiscountPromo(PajohnsBaseModel):
     promo_code: Optional[str] = Field(None, alias="promoCode")
     status: Optional[str] = None
     status_message: Optional[str] = Field(None, alias="statusMessage")
@@ -22,7 +23,7 @@ class DiscountPromo(BaseModel):
     type: Optional[str] = None
     favorite_id: Optional[Any] = Field(None, alias="favoriteId")
 
-class LoyaltyResponseDetail(BaseModel):
+class LoyaltyResponseDetail(PajohnsBaseModel):
     hash_of_cart: Optional[Any] = Field(None, alias="hashOfCart")
     all_passed: Optional[Any] = Field(None, alias="allPassed")
     rewards_passed: Optional[Any] = Field(None, alias="rewardsPassed")
@@ -34,7 +35,7 @@ class LoyaltyResponseDetail(BaseModel):
     redeemption_reponses: Optional[Any] = Field(None, alias="redeemptionReponses")
     redemption_errors: Optional[Any] = Field(None, alias="redemptionErrors")
 
-class CartProduct(BaseModel):
+class CartProduct(PajohnsBaseModel):
     sku: str
     quantity: int = 1
     shopcart_item_id: Optional[str] = Field(None, alias="shopcartItemId")
@@ -55,7 +56,7 @@ class CartProduct(BaseModel):
     image: Optional[str] = None
     display_name: Optional[str] = Field(None, alias="displayName")
 
-class CartDeal(BaseModel):
+class CartDeal(PajohnsBaseModel):
     deal_id: int = Field(..., alias="dealId")
     promo_code: Optional[str] = Field(None, alias="promoCode")
     title: Optional[str] = None
@@ -70,7 +71,7 @@ class CartDeal(BaseModel):
     ignore_min_amount: bool = Field(False, alias="ignoreMinAmount")
     loyalty_discount_amount: Optional[str] = Field(None, alias="loyaltyDiscountAmount")
 
-class CartState(BaseModel):
+class CartState(PajohnsBaseModel):
     shopcart_id: Optional[str] = Field(None, alias="shopcartId")
     store_id: int = Field(..., alias="storeId")
     order_type: str = Field(..., alias="orderType")
@@ -85,16 +86,16 @@ class CartState(BaseModel):
     status_messages: Optional[List[StatusMessage]] = Field(None, alias="statusMessages")
     loyalty_response_detail: Optional[LoyaltyResponseDetail] = Field(None, alias="loyaltyResponseDetail")
     grand_total: float = Field(0.0, alias="grandTotal")
-    estimated_loyalty_points: int = Field(0, alias="estimatedLoyaltyPoints")
+    estimated_loyalty_points: Optional[int] = Field(0, alias="estimatedLoyaltyPoints")
     max_banked_rewards_to_use: Optional[int] = Field(None, alias="maxBankedRewardsToUse")
 
-class CartPrice(BaseModel):
+class CartPrice(PajohnsBaseModel):
     product_total: float = Field(0.0, alias="productTotal")
     tax_total: float = Field(0.0, alias="taxTotal")
     discount_total: float = Field(0.0, alias="discountTotal")
     grand_total: float = Field(0.0, alias="grandTotal")
-    total_savings: float = Field(0.0, alias="totalSavings")
-    total_before_discounts: float = Field(0.0, alias="totalBeforeDiscounts")
+    total_savings: Optional[float] = Field(0.0, alias="totalSavings")
+    total_before_discounts: Optional[float] = Field(0.0, alias="totalBeforeDiscounts")
     fee_total: float = Field(0.0, alias="feeTotal")
     food_total: float = Field(0.0, alias="foodTotal")
     tip: float = Field(0.0, alias="tip")
@@ -106,7 +107,7 @@ class CartPrice(BaseModel):
     fee_list: List[Any] = Field(default_factory=list, alias="feeList")
     tax_list: List[Any] = Field(default_factory=list, alias="taxList")
 
-class CartResponse(BaseModel):
+class CartResponse(PajohnsBaseModel):
     state: CartState
     price: CartPrice
     default_order_ready_time: Optional[str] = Field(None, alias="defaultOrderReadyTime")

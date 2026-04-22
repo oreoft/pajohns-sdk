@@ -10,5 +10,6 @@ class PajohnsBaseModel(BaseModel):
     model_config = ConfigDict(
         alias_generator=to_camel,
         populate_by_name=True, # Allow initialization via either snake_case or camelCase
-        from_attributes=True
+        from_attributes=True,
+        extra='ignore' # 💡 非严格模式：自动忽略 API 返回的多余字段
     )

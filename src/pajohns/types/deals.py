@@ -1,12 +1,13 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from pydantic import Field
+from .base import PajohnsBaseModel
+from typing import Optional, List, Dict, Any, Union
 
-class DealPrice(BaseModel):
+class DealPrice(PajohnsBaseModel):
     regular_menu_price: Optional[str] = Field(None, alias="regularMenuPrice")
     display_price: Optional[str] = Field(None, alias="displayPrice")
     show_strikethrough_price: bool = Field(False, alias="showStrikethroughPrice")
 
-class DealPriceComponents(BaseModel):
+class DealPriceComponents(PajohnsBaseModel):
     display_price: Optional[str] = Field(None, alias="displayPrice")
     prefix: Optional[str] = ""
     suffix: Optional[str] = ""
@@ -14,12 +15,12 @@ class DealPriceComponents(BaseModel):
     regular_menu_price: Optional[str] = Field(None, alias="regularMenuPrice")
     show_strikethrough_price: bool = Field(False, alias="showStrikethroughPrice")
 
-class DealSourceImages(BaseModel):
+class DealSourceImages(PajohnsBaseModel):
     image: Optional[str] = None
     web_image: Optional[str] = Field(None, alias="webImage")
     square_image: Optional[str] = Field(None, alias="squareImage")
 
-class DealOffer(BaseModel):
+class DealOffer(PajohnsBaseModel):
     deal_id: int = Field(..., alias="dealId")
     offer_code: str = Field(..., alias="offerCode")
     title: str
@@ -42,72 +43,71 @@ class DealOffer(BaseModel):
 
 # --- Models for deals.getAllProductGroupsByDealsCart ---
 
-class Instruction(BaseModel):
-    id: int
-    name: str
-    code: str
-    sort_order: int = Field(..., alias="sortOrder")
+class Instruction(PajohnsBaseModel):
+    id: Optional[int] = None
+    name: Optional[str] = None
+    code: Optional[str] = None
+    sort_order: Optional[int] = Field(None, alias="sortOrder")
     tooltip_description: Optional[str] = Field(None, alias="tooltipDescription")
 
-class InstructionGroup(BaseModel):
-    id: int
-    name: str
+class InstructionGroup(PajohnsBaseModel):
+    id: Optional[int] = None
+    name: Optional[str] = None
     description: Optional[str] = None
-    default_instruction_id: int = Field(..., alias="defaultInstructionId")
-    instructions: List[Instruction]
+    default_instruction_id: Optional[int] = Field(None, alias="defaultInstructionId")
+    instructions: Optional[List[Instruction]] = Field(default_factory=list)
 
-class CrustType(BaseModel):
-    id: int
-    name: str
-    code: str
-    sort_order: int = Field(..., alias="sortOrder")
+class CrustType(PajohnsBaseModel):
+    id: Optional[int] = None
+    name: Optional[str] = None
+    code: Optional[str] = None
+    sort_order: Optional[int] = Field(None, alias="sortOrder")
 
-class PizzaSize(BaseModel):
-    id: int
-    name: str
-    size: str
-    sort_order: int = Field(..., alias="sortOrder")
+class PizzaSize(PajohnsBaseModel):
+    id: Optional[int] = None
+    name: Optional[str] = None
+    size: Optional[str] = None
+    sort_order: Optional[int] = Field(None, alias="sortOrder")
 
-class ProductGroup(BaseModel):
-    product_group_id: str = Field(..., alias="productGroupId")
-    title: str
+class ProductGroup(PajohnsBaseModel):
+    product_group_id: Optional[str] = Field(None, alias="productGroupId")
+    title: Optional[str] = None
     description: Optional[str] = None
     image_url: Optional[str] = Field(None, alias="imageURL")
     web_image_url: Optional[str] = Field(None, alias="webImageURL")
-    menu_category: str = Field(..., alias="menuCategory")
-    # 严格模式：明确处理两种可能的格式
-    product_skus: List[str] | Dict[str, str] = Field(default_factory=list, alias="productSkus")
-    available_topping_ids: List[int] = Field(default_factory=list, alias="availableToppingIds")
-    available_instructions: List[InstructionGroup] = Field(default_factory=list, alias="availableInstructions")
-    available_sizes: List[PizzaSize] = Field(default_factory=list, alias="availableSizes")
-    available_types: List[CrustType] = Field(default_factory=list, alias="availableTypes")
-    default_topping_ids: List[int] = Field(default_factory=list, alias="defaultToppingIds")
+    menu_category: Optional[str] = Field(None, alias="menuCategory")
+    product_skus: Optional[Union[List[str], Dict[str, str]]] = Field(default_factory=list, alias="productSkus")
+    available_topping_ids: Optional[List[int]] = Field(default_factory=list, alias="availableToppingIds")
+    available_instructions: Optional[List[InstructionGroup]] = Field(default_factory=list, alias="availableInstructions")
+    available_sizes: Optional[List[PizzaSize]] = Field(default_factory=list, alias="availableSizes")
+    available_types: Optional[List[CrustType]] = Field(default_factory=list, alias="availableTypes")
+    default_topping_ids: Optional[List[int]] = Field(default_factory=list, alias="defaultToppingIds")
     default_sauce_id: Optional[int] = Field(None, alias="defaultSauceId")
     default_size_id: Optional[int] = Field(None, alias="defaultSizeId")
     default_types_id: Optional[int] = Field(None, alias="defaultTypesId")
-    max_toppings: int = Field(7, alias="maxToppings")
-    max_same_topping: int = Field(2, alias="maxSameTopping")
+    max_toppings: Optional[int] = Field(7, alias="maxToppings")
+    max_same_topping: Optional[int] = Field(2, alias="maxSameTopping")
 
-class DealStep(BaseModel):
+class DealStep(PajohnsBaseModel):
     title: Optional[str] = None
-    quantity: int
+    quantity: Optional[int] = 1
     tag_line: Optional[str] = Field(None, alias="tagLine")
-    product_group_ids: List[str] = Field(..., alias="productGroupIds")
+    product_group_ids: Optional[List[str]] = Field(default_factory=list, alias="productGroupIds")
 
-class DealConfig(BaseModel):
-    deal_id: int = Field(..., alias="dealId")
+class DealConfig(PajohnsBaseModel):
+    deal_id: Optional[int] = Field(None, alias="dealId")
     offer_code: Optional[str] = Field(None, alias="offerCode")
-    title: str
-    description: str
-    display_price: str = Field(..., alias="displayPrice")
-    steps: List[DealStep]
-    product_groups: List[ProductGroup] = Field(..., alias="productGroups")
+    title: Optional[str] = None
+    description: Optional[str] = None
+    display_price: Optional[str] = Field(None, alias="displayPrice")
+    steps: Optional[List[DealStep]] = Field(default_factory=list)
+    product_groups: Optional[List[ProductGroup]] = Field(default_factory=list, alias="productGroups")
 
-class DealDetail(BaseModel):
-    deal: DealConfig
-    products: Dict[str, Any] # Map of SKU to its configuration (often same as ProductGroup)
+class DealDetail(PajohnsBaseModel):
+    deal: Optional[DealConfig] = None
+    products: Optional[Dict[str, Any]] = Field(default_factory=dict) # Map of SKU to its configuration
 
-class AvailableOptions(BaseModel):
+class AvailableOptions(PajohnsBaseModel):
     available_instructions: List[InstructionGroup] = Field(default_factory=list, alias="availableInstructions")
     available_sizes: List[PizzaSize] = Field(default_factory=list, alias="availableSizes")
     available_topping_ids: List[int] = Field(default_factory=list, alias="availableToppingIds")
@@ -120,21 +120,21 @@ class AvailableOptions(BaseModel):
     menu_category: str = Field(..., alias="menuCategory")
     is_eam: bool = Field(False, alias="isEam")
 
-class AvailableOptionsMap(BaseModel):
+class AvailableOptionsMap(PajohnsBaseModel):
     available_options_by_sku: Dict[str, AvailableOptions] = Field(..., alias="availableOptionsBySku")
 
 # --- 加购选配模型 (Input Models) ---
 
-class ToppingSelection(BaseModel):
+class ToppingSelection(PajohnsBaseModel):
     topping_id: int = Field(..., alias="toppingId")
     topping_side: str = Field("WHOLE", alias="toppingSide")
     topping_quantity: int = Field(1, alias="toppingQuantity")
 
-class DealProductSelection(BaseModel):
+class DealProductSelection(PajohnsBaseModel):
     sku: str
     product_group_id: str = Field(..., alias="productGroupId")
     quantity: int = 1
-    toppings: List[int | ToppingSelection] = Field(default_factory=list)
+    toppings: List[Union[int, ToppingSelection]] = Field(default_factory=list)
     sauce_id: Optional[int] = Field(None, alias="sauceId")
     instructions: List[int] = Field(default_factory=list)
     product_modification_codes: List[str] = Field(default_factory=list, alias="productModificationCodes")

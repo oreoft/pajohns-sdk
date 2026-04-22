@@ -1,12 +1,13 @@
-from pydantic import BaseModel, Field
+from pydantic import Field
+from .base import PajohnsBaseModel
 from typing import Optional
 
-class Money(BaseModel):
+class Money(PajohnsBaseModel):
     amount: float
     currency: str = "USD"
     formatted: Optional[str] = None
 
-class Address(BaseModel):
+class Address(PajohnsBaseModel):
     address1: str
     address2: Optional[str] = None
     city: str

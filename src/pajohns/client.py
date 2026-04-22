@@ -80,7 +80,8 @@ class PajohnsClient:
         url = f"{self.TRPC_URL}/{endpoint}"
         logger.debug(f"POST {endpoint} - Payload: {payload}")
         try:
-            res = self.session.post(url, headers=self._get_headers(referer), json={"json": payload}, timeout=15)
+            final_payload = payload if "json" in payload else {"json": payload}
+            res = self.session.post(url, headers=self._get_headers(referer), json=final_payload, timeout=15)
             res.raise_for_status()
             return res
         except requests.RequestException as e:

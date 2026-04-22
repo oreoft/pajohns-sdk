@@ -17,3 +17,6 @@ __all__ = [
     "ProductDetails", "Topping", "ToppingsByCategoryResponse",
     "AddressPrediction", "AutoSuggestResponse"
 ]
+
+# Resolve cross-references
+OrderHistoryItem.model_rebuild()

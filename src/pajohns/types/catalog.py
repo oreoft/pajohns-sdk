@@ -1,7 +1,8 @@
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List, Optional, Dict
+from pydantic import Field
+from .base import PajohnsBaseModel, ConfigDict
+from typing import List, Optional, Dict, Any
 
-class PapaSize(BaseModel):
+class PapaSize(PajohnsBaseModel):
     model_config = ConfigDict(populate_by_name=True)
     sku: str
 # ... (rest of models need this too)
@@ -11,7 +12,7 @@ class PapaSize(BaseModel):
     customization_id: int = Field(..., alias="customizationId")
     price: float
 
-class ProductDetails(BaseModel):
+class ProductDetails(PajohnsBaseModel):
     model_config = ConfigDict(populate_by_name=True)
     sku: str
     name: str
@@ -52,19 +53,19 @@ class ProductDetails(BaseModel):
     num_dup_tops: int = Field(0, alias="numDupTops")
 
 # Toppings related models
-class ToppingTier(BaseModel):
+class ToppingTier(PajohnsBaseModel):
     id: int
     display_name: str = Field(..., alias="displayName")
     disclaimer_text: str = Field(..., alias="disclaimerText")
     image: str
     display_price_flag: bool = Field(..., alias="displayPriceFlag")
 
-class ToppingCategory(BaseModel):
+class ToppingCategory(PajohnsBaseModel):
     name: str
     description: str
     sort_order: int = Field(..., alias="sortOrder")
 
-class Topping(BaseModel):
+class Topping(PajohnsBaseModel):
     topping_id: int = Field(..., alias="toppingId")
     topping_tier: ToppingTier = Field(..., alias="toppingTier")
     topping_code: str = Field(..., alias="toppingCode")
@@ -79,13 +80,13 @@ class Topping(BaseModel):
     calories_by_base_ingredient_size: Dict[str, int] = Field(..., alias="caloriesByBaseIngredientSize")
     national: bool
 
-class ToppingsByCategoryResponse(BaseModel):
+class ToppingsByCategoryResponse(PajohnsBaseModel):
     model_config = ConfigDict(populate_by_name=True)
-    cheese_toppings: List[Topping] = Field(..., alias="cheeseToppings")
-    non_cheese_toppings: Dict[str, List[Topping]] = Field(..., alias="nonCheeseToppings")
-    all_toppings: Dict[str, List[Topping]] = Field(..., alias="allToppings")
+    cheese_toppings: List[Topping] = Field(default_factory=list, alias="cheeseToppings")
+    non_cheese_toppings: Dict[str, List[Topping]] = Field(default_factory=dict, alias="nonCheeseToppings")
+    all_toppings: Dict[str, List[Topping]] = Field(default_factory=dict, alias="allToppings")
 
-class CrustType(BaseModel):
+class CrustType(PajohnsBaseModel):
     id: str
     name: str
     price: float
@@ -95,7 +96,7 @@ class CrustType(BaseModel):
     size_id: str = Field(..., alias="sizeId")
     sort_order: int = Field(..., alias="sortOrder")
 
-class CrustFlavor(BaseModel):
+class CrustFlavor(PajohnsBaseModel):
     id: str
     name: str
     price: float
@@ -103,8 +104,41 @@ class CrustFlavor(BaseModel):
     sort_order: int = Field(..., alias="sortOrder")
     size_id: str = Field(..., alias="sizeId")
 
-class CrustsResponse(BaseModel):
+class CrustsResponse(PajohnsBaseModel):
     model_config = ConfigDict(populate_by_name=True)
     # 键是 "sizeId-crustTypeId" 格式，例如 "1-4"
-    crust_types: Dict[str, List[CrustType]] = Field(..., alias="crustTypes")
-    crust_flavors: Dict[str, List[CrustFlavor]] = Field(..., alias="crustFlavors")
+    crust_types: Dict[str, List[CrustType]] = Field(default_factory=dict, alias="crustTypes")
+    crust_flavors: Dict[str, List[CrustFlavor]] = Field(default_factory=dict, alias="crustFlavors")
+
+class SauceItem(PajohnsBaseModel):
+    id: int
+    title: str
+    description: Optional[str] = None
+    icon_image: Optional[str] = Field(None, alias="iconImage")
+    sauce_images_for_builder_animation: Optional[Any] = Field(None, alias="sauceImagesForBuilderAnimation")
+
+class NutritionalItem(PajohnsBaseModel):
+    order_size: Optional[str] = Field(None, alias="orderSize")
+    serving_size: Optional[str] = Field(None, alias="servingSize")
+    calories_from_fat: Optional[str] = Field(None, alias="caloriesFromFat")
+    cholesterol: Optional[str] = None
+    dietary_fiber: Optional[str] = Field(None, alias="dietaryFiber")
+    item_size: Optional[str] = Field(None, alias="itemSize")
+    pizza_crust_type: Optional[str] = Field(None, alias="pizzaCrustType")
+    product_code_ref: Optional[str] = Field(None, alias="productCodeRef")
+    protein: Optional[str] = None
+    saturated_fat: Optional[str] = Field(None, alias="saturatedFat")
+    sodium: Optional[str] = None
+    sugars: Optional[str] = None
+    total_calories: Optional[str] = Field(None, alias="totalCalories")
+    total_carbohydrate: Optional[str] = Field(None, alias="totalCarbohydrate")
+    total_fat: Optional[str] = Field(None, alias="totalFat")
+    trans_fat: Optional[str] = Field(None, alias="transFat")
+
+class NutritionalInfoResponse(PajohnsBaseModel):
+    category_id: Optional[str] = Field(None, alias="categoryId")
+    allergens: Optional[str] = None
+    allergen_disclaimer_html: Optional[str] = Field(None, alias="allergenDisclaimerHTML")
+    usa_nutrition_advice: Optional[str] = Field(None, alias="usaNutritionAdvice")
+    nutritional_information: List[NutritionalItem] = Field(default_factory=list, alias="nutritionalInformation")
+
