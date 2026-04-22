@@ -1,5 +1,5 @@
-import logging
-from typing import List, Optional, Dict, Any, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
+
 from ..types import UserProfile, OrderHistoryItem
 
 if TYPE_CHECKING:

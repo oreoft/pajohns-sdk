@@ -1,5 +1,5 @@
-import json
-from typing import Optional, Dict, Any, List, TYPE_CHECKING
+from typing import Optional, List, TYPE_CHECKING
+
 from ..types import StoreDetails
 
 if TYPE_CHECKING:

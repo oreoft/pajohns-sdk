@@ -1,7 +1,8 @@
 from __future__ import annotations
-import json
+
 import base64
-from typing import Optional, Dict, Any, TYPE_CHECKING
+import json
+from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient

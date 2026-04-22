@@ -1,10 +1,11 @@
 from __future__ import annotations
-from typing import List, Optional, Dict, Any, TYPE_CHECKING
-from ..types.cart import CartState, CartResponse, CartPrice
+
+from typing import Optional, Dict, Any, TYPE_CHECKING
+
+from ..types.cart import CartState, CartPrice
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient
-    from ..types.deals import DealProductSelection, ToppingSelection
 
 from ..logger import logger
 

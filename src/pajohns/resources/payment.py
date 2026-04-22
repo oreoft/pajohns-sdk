@@ -1,6 +1,7 @@
-import requests
 import uuid
-from typing import Optional, Dict, Any, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
+
+import requests
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient

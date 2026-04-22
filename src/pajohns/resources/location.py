@@ -1,6 +1,7 @@
-from typing import List, Optional
+from typing import List
+
 from ..types import AddressPrediction
-import json
+
 
 class LocationModule:
     def __init__(self, client):
