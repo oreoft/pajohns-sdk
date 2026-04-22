@@ -65,9 +65,29 @@ class LoginResponse(BaseModel):
 
 # --- Other Models ---
 
+from .cart import CartState
+
 class OrderHistoryItem(BaseModel):
     order_number: int = Field(..., alias="orderNumber")
     order_date: str = Field(..., alias="orderDate")
-    total: float = Field(..., alias="grandTotal")
-    status: Optional[str] = None
+    cart_state: Optional[CartState] = Field(None, alias="cartState")
+    address1: Optional[str] = None
+    address2: Optional[str] = None
+    address3: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    postal_code: Optional[str] = Field(None, alias="postalCode")
+    country: Optional[str] = None
+    fulfilling_store_phone: Optional[str] = Field(None, alias="fulfillingStorePhone")
+    store_latitude: Optional[float] = Field(None, alias="storeLatitude")
+    store_longitude: Optional[float] = Field(None, alias="storeLongitude")
+    papa_track_url: Optional[str] = Field(None, alias="papaTrackURL")
     subscription_id: Optional[str] = Field(None, alias="subscriptionId")
+    time_zone: Optional[str] = Field(None, alias="timeZone")
+    use_daylight_time_flag: Optional[bool] = Field(None, alias="useDaylightTimeFlag")
+    curbside: Optional[bool] = None
+    reorder_disabled: Optional[bool] = Field(None, alias="reorderDisabled")
+    
+    @property
+    def grand_total(self) -> float:
+        return self.cart_state.grand_total if self.cart_state else 0.0

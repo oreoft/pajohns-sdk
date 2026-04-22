@@ -1,14 +1,116 @@
 from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any
+from typing import Optional, List, Dict, Any
+
+class DealPrice(BaseModel):
+    regular_menu_price: Optional[str] = Field(None, alias="regularMenuPrice")
+    display_price: Optional[str] = Field(None, alias="displayPrice")
+    show_strikethrough_price: bool = Field(False, alias="showStrikethroughPrice")
+
+class DealPriceComponents(BaseModel):
+    display_price: Optional[str] = Field(None, alias="displayPrice")
+    prefix: Optional[str] = ""
+    suffix: Optional[str] = ""
+    currency_mark: Optional[str] = Field("$", alias="currencyMark")
+    regular_menu_price: Optional[str] = Field(None, alias="regularMenuPrice")
+    show_strikethrough_price: bool = Field(False, alias="showStrikethroughPrice")
+
+class DealSourceImages(BaseModel):
+    image: Optional[str] = None
+    web_image: Optional[str] = Field(None, alias="webImage")
+    square_image: Optional[str] = Field(None, alias="squareImage")
 
 class DealOffer(BaseModel):
     deal_id: int = Field(..., alias="dealId")
     offer_code: str = Field(..., alias="offerCode")
     title: str
     description: str
-    display_price: Optional[str] = None
+    image: Optional[str] = None
+    price: Optional[DealPrice] = None
+    price_components: Optional[DealPriceComponents] = Field(None, alias="priceComponents")
+    tag: Optional[str] = ""
+    link_url: Optional[str] = Field(None, alias="linkURL")
+    eam_flag: bool = Field(False, alias="eamFlag")
+    variant: Optional[str] = "standard"
+    source_images: Optional[DealSourceImages] = Field(None, alias="sourceImages")
+    style: Optional[str] = "default"
 
-    @classmethod
-    def from_raw(cls, data: Dict[str, Any]):
-        price_val = data.get("price", {}).get("displayPrice")
-        return cls(**data, display_price=price_val)
+    @property
+    def display_price(self) -> str:
+        if self.price:
+            return self.price.display_price or ""
+        return ""
+
+# --- Models for deals.getAllProductGroupsByDealsCart ---
+
+class Instruction(BaseModel):
+    id: int
+    name: str
+    code: str
+    sort_order: int = Field(..., alias="sortOrder")
+    tooltip_description: Optional[str] = Field(None, alias="tooltipDescription")
+
+class InstructionGroup(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    default_instruction_id: int = Field(..., alias="defaultInstructionId")
+    instructions: List[Instruction]
+
+class CrustType(BaseModel):
+    id: int
+    name: str
+    code: str
+    sort_order: int = Field(..., alias="sortOrder")
+
+class PizzaSize(BaseModel):
+    id: int
+    name: str
+    size: str
+    sort_order: int = Field(..., alias="sortOrder")
+
+class ProductGroup(BaseModel):
+    product_group_id: str = Field(..., alias="productGroupId")
+    title: str
+    description: Optional[str] = None
+    image_url: Optional[str] = Field(None, alias="imageURL")
+    web_image_url: Optional[str] = Field(None, alias="webImageURL")
+    menu_category: str = Field(..., alias="menuCategory")
+    product_skus: List[str] = Field(default_factory=list, alias="productSkus")
+    available_topping_ids: List[int] = Field(default_factory=list, alias="availableToppingIds")
+    available_instructions: List[InstructionGroup] = Field(default_factory=list, alias="availableInstructions")
+    available_sizes: List[PizzaSize] = Field(default_factory=list, alias="availableSizes")
+    available_types: List[CrustType] = Field(default_factory=list, alias="availableTypes")
+    default_size_id: Optional[int] = Field(None, alias="defaultSizeId")
+    default_types_id: Optional[int] = Field(None, alias="defaultTypesId")
+    max_toppings: int = Field(7, alias="maxToppings")
+    max_same_topping: int = Field(2, alias="maxSameTopping")
+
+class DealStep(BaseModel):
+    title: str
+    quantity: int
+    tag_line: Optional[str] = Field(None, alias="tagLine")
+    product_group_ids: List[str] = Field(..., alias="productGroupIds")
+
+class DealConfig(BaseModel):
+    deal_id: int = Field(..., alias="dealId")
+    title: str
+    description: str
+    display_price: str = Field(..., alias="displayPrice")
+    steps: List[DealStep]
+    product_groups: List[ProductGroup] = Field(..., alias="productGroups")
+
+class DealDetail(BaseModel):
+    deal: DealConfig
+    products: Dict[str, Any] # Map of SKU to its configuration (often same as ProductGroup)
+
+class AvailableOptions(BaseModel):
+    available_instructions: List[InstructionGroup] = Field(default_factory=list, alias="availableInstructions")
+    available_sizes: List[PizzaSize] = Field(default_factory=list, alias="availableSizes")
+    available_topping_ids: List[int] = Field(default_factory=list, alias="availableToppingIds")
+    available_types: List[CrustType] = Field(default_factory=list, alias="availableTypes")
+    product_group_id: str = Field(..., alias="productGroupId")
+    menu_category: str = Field(..., alias="menuCategory")
+    is_eam: bool = Field(False, alias="isEam")
+
+class AvailableOptionsMap(BaseModel):
+    available_options_by_sku: Dict[str, AvailableOptions] = Field(..., alias="availableOptionsBySku")

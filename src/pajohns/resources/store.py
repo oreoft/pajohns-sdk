@@ -11,6 +11,7 @@ class StoreModule:
 
     def search(self, zip_code: str, search_type: str = "carryout") -> List[StoreDetails]:
         """按邮编搜索门店"""
+        from ..types.store import StoreSearchData
         payload = {
             "postalCode": zip_code,
             "searchType": search_type
@@ -18,9 +19,8 @@ class StoreModule:
         res = self.client.post_trpc("stores.searchStores", payload)
         if res.status_code == 200:
             data = res.json().get("result", {}).get("data", {}).get("json", {}).get("data", {})
-            # 提取自取门店
-            stores_raw = data.get("carryoutStores", [])
-            return [StoreDetails(**s) for s in stores_raw]
+            search_data = StoreSearchData(**data)
+            return search_data.carryout_stores
         return []
 
     def get_delivery_stores(self, 
@@ -64,20 +64,24 @@ class StoreModule:
         
         # 兜底方案：如果 ID 查询失败，尝试通过邮编搜索来找到该门店
         zip_code = self.client.session_data.get("postalCode", "60616")
-        all_stores = self.search(zip_code)
-        for s in all_stores:
-            if int(s.store_id) == int(store_id):
-                return s
+        search_result = self.search(zip_code)
+        if search_result:
+            all_stores = search_result.carryout_stores + search_result.delivery_stores
+            for s in all_stores:
+                if int(s.store_id) == int(store_id):
+                    return s
         return None
 
-    def get_timeslots(self, store_id: int, fulfillment_type: str = 'CARRYOUT') -> List[Dict[str, Any]]:
+    def get_timeslots(self, store_id: int, fulfillment_type: str = 'CARRYOUT') -> List['Timeslot']:
         """获取预约时间段"""
+        from ..types.store import Timeslot
         params = {
             "storeId": store_id,
             "fulfillmentType": fulfillment_type,
-            "paymentMethod": "paypal"
+            "paymentMethod": "cash"
         }
         res = self.client.get_trpc("stores.getPlanAheadTimeslots", params)
         if res.status_code == 200:
-            return res.json().get("result", {}).get("data", {}).get("json", [])
+            data = res.json().get("result", {}).get("data", {}).get("json", [])
+            return [Timeslot(**item) for item in data]
         return []

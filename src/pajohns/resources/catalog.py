@@ -27,7 +27,11 @@ class CatalogModule:
         products = self.get_by_skus([sku], store_id)
         return products[0] if products else None
 
-    def get_toppings(self, store_id: int, available_ids: List[int]):
+    def get_toppings(self, store_id: int, available_ids: List[int]) -> Optional['ToppingsByCategoryResponse']:
         """获取门店可用配料列表"""
+        from ..types import ToppingsByCategoryResponse
         res = self.client.get_trpc("toppings.getToppingsByCategory", {"storeId": store_id, "availableToppingIds": available_ids})
-        return res.json().get("result", {}).get("data", {}).get("json", {}) if res.status_code == 200 else None
+        if res.status_code == 200:
+            data = res.json().get("result", {}).get("data", {}).get("json", {})
+            return ToppingsByCategoryResponse(**data)
+        return None
