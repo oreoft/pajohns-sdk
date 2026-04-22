@@ -19,16 +19,16 @@ class PajohnsClient:
         "adrum": "isAjax:true",
         "cache-control": "no-cache",
         "content-type": "application/json",
+        "origin": "https://www.papajohns.com",
         "pragma": "no-cache",
         "priority": "u=1, i",
-        # Modern Chrome fingerprint (Chrome 130+)
-        "sec-ch-ua": '"Chromium";v="130", "Google Chrome";v="130", "Not?A_Brand";v="99"',
+        "sec-ch-ua": '"Google Chrome";v="147", "Not.A/Brand";v="8", "Chromium";v="147"',
         "sec-ch-ua-mobile": "?0",
         "sec-ch-ua-platform": '"macOS"',
         "sec-fetch-dest": "empty",
         "sec-fetch-mode": "cors",
         "sec-fetch-site": "same-origin",
-        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
         "x-trpc-source": "nextjs-react",
     }
 
@@ -99,21 +99,33 @@ class PajohnsClient:
             logger.error(f"Network error on GET {endpoint}: {e}")
             raise NetworkError(f"Network request failed: {e}") from e
 
-    def login(self, email: str, password: str):
-        payload = {"email": email, "password": password, "rememberMe": True}
-        logger.info(f"Attempting to login: {email}")
+    def login(self, request: 'LoginRequest'):
+        from .types.auth import LoginResponse
+        payload = request.model_dump(by_alias=True)
+        logger.info(f"Attempting to login: {request.email}")
         
-        # Warm up cookies
-        self.session.get(self.BASE_URL, headers=self._get_headers("/"))
+        # Warm up cookies (simulate initial page load as a document)
+        warmup_headers = self._get_headers("/")
+        warmup_headers.update({
+            "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+            "sec-fetch-dest": "document",
+            "sec-fetch-mode": "navigate",
+            "sec-fetch-site": "none",
+            "sec-fetch-user": "?1",
+            "upgrade-insecure-requests": "1"
+        })
+        self.session.get(self.BASE_URL, headers=warmup_headers)
         
         try:
             res = self.post_trpc("account.login", payload, referer="/order/menu/pizza")
             data = res.json().get("result", {}).get("data", {}).get("json", {})
-            if data.get("success") is True or "customerToken" in data:
+            login_res = LoginResponse(**data)
+            
+            if login_res.success:
                 self.session_data.update(data)
                 self.save_session()
-                logger.info(f"Login successful: {email}")
-                return True
+                logger.info(f"Login successful: {request.email}")
+                return login_res
             else:
                 logger.warning(f"Login failed: Invalid credentials or blocked by security")
                 raise AuthError("Invalid credentials or blocked by security")
