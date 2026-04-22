@@ -96,6 +96,7 @@ class DealStep(BaseModel):
 
 class DealConfig(BaseModel):
     deal_id: int = Field(..., alias="dealId")
+    offer_code: Optional[str] = Field(None, alias="offerCode")
     title: str
     description: str
     display_price: str = Field(..., alias="displayPrice")

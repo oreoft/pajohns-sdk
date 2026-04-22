@@ -84,3 +84,27 @@ class ToppingsByCategoryResponse(BaseModel):
     cheese_toppings: List[Topping] = Field(..., alias="cheeseToppings")
     non_cheese_toppings: Dict[str, List[Topping]] = Field(..., alias="nonCheeseToppings")
     all_toppings: Dict[str, List[Topping]] = Field(..., alias="allToppings")
+
+class CrustType(BaseModel):
+    id: str
+    name: str
+    price: float
+    calories: int
+    image_src: str = Field(..., alias="imageSrc")
+    code: str
+    size_id: str = Field(..., alias="sizeId")
+    sort_order: int = Field(..., alias="sortOrder")
+
+class CrustFlavor(BaseModel):
+    id: str
+    name: str
+    price: float
+    code: str
+    sort_order: int = Field(..., alias="sortOrder")
+    size_id: str = Field(..., alias="sizeId")
+
+class CrustsResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    # 键是 "sizeId-crustTypeId" 格式，例如 "1-4"
+    crust_types: Dict[str, List[CrustType]] = Field(..., alias="crustTypes")
+    crust_flavors: Dict[str, List[CrustFlavor]] = Field(..., alias="crustFlavors")

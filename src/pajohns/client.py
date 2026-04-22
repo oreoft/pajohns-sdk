@@ -7,11 +7,12 @@ from typing import Optional, Dict, Any
 from .types import CartState, UserProfile
 from .exceptions import NetworkError, APIError, AuthError, ValidationError
 from .logger import logger
+from .types.auth import LoginResponse
 
 class PajohnsClient:
     BASE_URL = "https://www.papajohns.com"
     TRPC_URL = f"{BASE_URL}/api/trpc"
-    
+
     # Common headers reflecting a modern Chrome browser to bypass simple bot checks
     COMMON_HEADERS = {
         "accept": "*/*",
@@ -59,7 +60,7 @@ class PajohnsClient:
         self.payment = PaymentModule(self)
         self.deals = DealsModule(self)
         self.location = LocationModule(self)
-        
+
         self.load_session()
 
     def _get_headers(self, referer_path: str = "/") -> Dict[str, str]:
@@ -104,8 +105,7 @@ class PajohnsClient:
         Takes over a browser session using a raw cookie string.
         Returns a LoginResponse populated with user data from the imported session.
         """
-        from .types.auth import LoginResponse
-        
+
         success = self.import_session_from_str(cookie_str)
         if success:
             # Reconstruct LoginResponse from the imported session_data
@@ -120,9 +120,9 @@ class PajohnsClient:
         """
         import urllib.parse
         import json
-        
+
         logger.info("Importing session from raw cookie string...")
-        
+
         # 1. Parse cookie string into a dict
         cookie_dict = {}
         for item in cookie_str.split(";"):
@@ -130,11 +130,11 @@ class PajohnsClient:
             if "=" in item:
                 key, val = item.split("=", 1)
                 cookie_dict[key] = val
-        
+
         # 2. Update session cookies
         for name, value in cookie_dict.items():
             self.session.cookies.set(name, value, domain=".papajohns.com")
-            
+
         # 3. Extract critical data from auth-store cookie if present
         if "auth-store" in cookie_dict:
             try:
@@ -154,22 +154,22 @@ class PajohnsClient:
     def load_session(self):
         if not self.session_file or not os.path.exists(self.session_file):
             return
-            
-        from .types.cart import CartPrice # Lazy import to avoid circular dependencies
+
+        from .types.cart import CartPrice  # Lazy import to avoid circular dependencies
         try:
             with open(self.session_file, "r") as f:
                 self.session_data = json.load(f)
                 cookies = self.session_data.get("cookies", {})
                 for name, value in cookies.items():
                     self.session.cookies.set(name, value, domain=".papajohns.com")
-                
+
                 if "cart_state" in self.session_data:
                     self.cart_state = CartState(**self.session_data["cart_state"])
                 if "cart_price" in self.session_data:
                     self.cart_price = CartPrice(**self.session_data["cart_price"])
         except Exception as e:
             logger.error(f"Failed to load session file: {e}")
-        
+
     def save_session(self):
         # Update session data in memory
         self.session_data["cookies"] = self.session.cookies.get_dict()
@@ -178,7 +178,7 @@ class PajohnsClient:
             self.session_data["shopcartId"] = self.cart_state.shopcart_id
         if self.cart_price:
             self.session_data["cart_price"] = self.cart_price.model_dump(by_alias=True)
-            
+
         # Ensure crucial IDs are extracted to the root level for easy debugging/loading
         if "customerToken" not in self.session_data and "auth-store" in self.session_data["cookies"]:
             try:

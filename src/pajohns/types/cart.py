@@ -76,7 +76,7 @@ class CartState(BaseModel):
     order_type: str = Field(..., alias="orderType")
     order_ready_time: Optional[Any] = Field(None, alias="orderReadyTime")
     delivery_territory_id: Optional[int] = Field(None, alias="deliveryTerritoryId")
-    no_contact_delivery: bool = Field(False, alias="noContactDelivery")
+    no_contact_delivery: Optional[bool] = Field(alias="noContactDelivery", default=None)
     products: List[CartProduct] = Field(default_factory=list)
     deals: List[CartDeal] = Field(default_factory=list)
     opt_out_promo_ids: List[Any] = Field(default_factory=list, alias="optOutPromoIds")

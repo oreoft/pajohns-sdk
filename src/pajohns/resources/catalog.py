@@ -2,6 +2,7 @@ from typing import List, Optional, Dict, Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient
+    from ..types.catalog import ProductDetails, ToppingsByCategoryResponse, CrustsResponse
 
 class CatalogModule:
     def __init__(self, client: 'PajohnsClient'):
@@ -35,4 +36,16 @@ class CatalogModule:
             data = res.json().get("result", {}).get("data", {}).get("json", {})
             # Ensure we return a model instance
             return ToppingsByCategoryResponse(**data)
+        return None
+
+    def get_crusts(self, store_id: int = None) -> Optional['CrustsResponse']:
+        """获取门店所有可用的饼底类型和风味（包含差价信息）"""
+        from ..types.catalog import CrustsResponse
+        if not store_id:
+            store_id = self.client.session_data.get("store_id", 4106)
+            
+        res = self.client.get_trpc("productModification.getCrusts", {"storeId": store_id})
+        if res.status_code == 200:
+            data = res.json().get("result", {}).get("data", {}).get("json", {})
+            return CrustsResponse(**data)
         return None

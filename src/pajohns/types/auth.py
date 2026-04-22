@@ -47,6 +47,7 @@ class CommunicationPreferences(BaseModel):
 class UserProfile(BaseModel):
     customer_id: int = Field(..., alias="customerId")
     first_name: str = Field(..., alias="firstName")
+    user_name: str = Field(..., alias="userName")
     last_name: str = Field(..., alias="lastName")
     email: str
     phone: str

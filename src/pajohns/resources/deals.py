@@ -41,7 +41,11 @@ class DealsModule:
                 copy["products"] = []
             formatted_deals.append(copy)
             
-        params = {"deals": formatted_deals, "storeId": store_id}
+        params = {
+            "deals": formatted_deals, 
+            "storeId": store_id,
+            "isDesktop": True
+        }
         res = self.client.get_trpc("deals.getAllProductGroupsByDealsCart", params, referer="/order/cart")
         if res.status_code == 200:
             data = res.json().get("result", {}).get("data", {}).get("json", {})
