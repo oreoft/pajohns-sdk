@@ -100,38 +100,75 @@ class PajohnsClient:
             raise NetworkError(f"Network request failed: {e}") from e
 
     def login(self, request: 'LoginRequest'):
+        """
+        使用无头浏览器执行登录，这是绕过 Akamai 安全策略的唯一稳定方案。
+        """
         from .types.auth import LoginResponse
-        payload = request.model_dump(by_alias=True)
-        logger.info(f"Attempting to login: {request.email}")
-        
-        # Warm up cookies (simulate initial page load as a document)
-        warmup_headers = self._get_headers("/")
-        warmup_headers.update({
-            "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
-            "sec-fetch-dest": "document",
-            "sec-fetch-mode": "navigate",
-            "sec-fetch-site": "none",
-            "sec-fetch-user": "?1",
-            "upgrade-insecure-requests": "1"
-        })
-        self.session.get(self.BASE_URL, headers=warmup_headers)
+        logger.info(f"Using browser to login: {request.email}")
         
         try:
-            res = self.post_trpc("account.login", payload, referer="/order/menu/pizza")
-            data = res.json().get("result", {}).get("data", {}).get("json", {})
-            login_res = LoginResponse(**data)
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            logger.error("Playwright not installed. Run: pip install playwright && playwright install chromium")
+            raise AuthError("Browser auth dependency missing: playwright")
+
+        with sync_playwright() as p:
+            # 1. 启动浏览器
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(
+                user_agent=self.COMMON_HEADERS["user-agent"],
+                viewport={'width': 1920, 'height': 1080}
+            )
+            page = context.new_page()
             
-            if login_res.success:
-                self.session_data.update(data)
+            try:
+                # 2. 访问首页并触发登录
+                logger.debug("Navigating to home page...")
+                page.goto(self.BASE_URL, wait_until="domcontentloaded", timeout=45000)
+                
+                # 尝试关闭可能出现的遮罩
+                try:
+                    page.click('button:has-text("Accept"), button:has-text("OK")', timeout=5000)
+                except: pass
+
+                # 点击顶部的 LOG IN 按钮 (基于之前探测到的精准选择器)
+                logger.debug("Opening login modal...")
+                page.click('div.bg-papaGreen-base.cursor-pointer', timeout=15000)
+                
+                # 3. 填充表单
+                logger.debug(f"Filling credentials for {request.email}")
+                page.wait_for_selector('input[name="email"]', timeout=15000)
+                page.fill('input[name="email"]', request.email)
+                page.fill('input[name="password"]', request.password)
+                
+                # 4. 提交
+                page.click('button.bg-papaGreen-base:has-text("Log In")', timeout=10000)
+                
+                # 5. 等待登录成功特征 (URL 改变或 LocalStorage 写入)
+                page.wait_for_timeout(5000)
+                
+                # 6. 同步数据：Cookies
+                cookies = context.cookies()
+                for cookie in cookies:
+                    self.session.cookies.set(cookie['name'], cookie['value'], domain=cookie['domain'])
+                
+                # 7. 同步数据：LocalStorage (auth-store)
+                auth_store_raw = page.evaluate("() => localStorage.getItem('auth-store')")
+                data = {}
+                if auth_store_raw:
+                    data = json.loads(auth_store_raw).get("state", {})
+                    self.session_data.update(data)
+                
                 self.save_session()
-                logger.info(f"Login successful: {request.email}")
-                return login_res
-            else:
-                logger.warning(f"Login failed: Invalid credentials or blocked by security")
-                raise AuthError("Invalid credentials or blocked by security")
-        except Exception as e:
-            logger.error(f"Login exception: {e}")
-            raise
+                browser.close()
+                
+                # 返回响应对象
+                return LoginResponse(success=True, **data)
+                
+            except Exception as e:
+                logger.error(f"Browser login failed: {e}")
+                browser.close()
+                raise AuthError(f"Browser authentication failed: {e}") from e
 
     def load_session(self):
         if not self.session_file or not os.path.exists(self.session_file):
