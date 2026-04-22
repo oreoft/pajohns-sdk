@@ -9,7 +9,7 @@ class CatalogModule:
 
     def get_by_skus(self, skus: List[str], store_id: int = None) -> List['ProductDetails']:
         """批量获取产品详情"""
-        from ..models import ProductDetails
+        from ..types import ProductDetails
         if not store_id:
             store_id = self.client.session_data.get("store_id", 4106)
             

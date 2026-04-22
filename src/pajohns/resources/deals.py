@@ -9,7 +9,7 @@ class DealsModule:
 
     def get_by_store(self, store_id: int) -> List['DealOffer']:
         """获取门店当前所有优惠"""
-        from ..models import DealOffer
+        from ..types import DealOffer
         params = {"storeId": store_id, "isDesktop": True}
         res = self.client.get_trpc("deals.getByStore", params, referer="/order/specials")
         if res.status_code == 200:

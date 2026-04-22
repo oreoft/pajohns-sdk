@@ -1,5 +1,5 @@
 from typing import List, Optional
-from ..models import AddressPrediction
+from ..types import AddressPrediction
 import json
 
 class LocationModule:

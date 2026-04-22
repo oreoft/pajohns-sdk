@@ -1,5 +1,5 @@
 from typing import List, Optional, Dict, Any, TYPE_CHECKING
-from ..models import UserProfile, OrderHistoryItem
+from ..types import UserProfile, OrderHistoryItem
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient

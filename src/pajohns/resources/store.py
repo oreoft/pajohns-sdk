@@ -1,6 +1,6 @@
 import json
 from typing import Optional, Dict, Any, List, TYPE_CHECKING
-from ..models import StoreDetails
+from ..types import StoreDetails
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient
@@ -32,7 +32,7 @@ class StoreModule:
                             longitude: float = None,
                             location_type: str = "HOME") -> Optional['DeliverySearchResponse']:
         """根据精确地址获取配送门店"""
-        from ..models import DeliverySearchResponse
+        from ..types import DeliverySearchResponse
         payload = {
             "locationType": location_type,
             "searchType": "DELIVERY",

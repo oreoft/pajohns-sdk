@@ -1,5 +1,5 @@
 from typing import Optional, Dict, Any, TYPE_CHECKING
-from ..models import OrderTracking
+from ..types import OrderTracking
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient

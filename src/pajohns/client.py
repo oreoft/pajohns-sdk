@@ -32,7 +32,7 @@ class PajohnsClient:
         "x-trpc-source": "nextjs-react",
     }
 
-    def __init__(self, session_file: Optional[str] = "session.json"):
+    def __init__(self, session_file: Optional[str] = None):
         from .resources.auth import AuthModule
         from .resources.cart import CartModule
         from .resources.store import StoreModule

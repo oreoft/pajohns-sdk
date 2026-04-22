@@ -1,8 +1,10 @@
 from typing import List, Optional, Dict, Any, TYPE_CHECKING
-from ..models import CartState
+from ..types import CartState
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient
+
+from ..logger import logger
 
 class CartModule:
     def __init__(self, client: 'PajohnsClient'):
@@ -55,19 +57,18 @@ class CartModule:
             price_data = data.get("price", {})
             if state_data:
                 try:
-                    from ..models.cart import CartPrice
+                    from ..types.cart import CartPrice
                     self.client.cart_state = CartState(**state_data)
                     if price_data:
                         self.client.cart_price = CartPrice(**price_data)
                     self.client.save_session()
                     return self.client.cart_state
                 except Exception as e:
-                    print(f"购物车数据解析失败: {e}")
-                    # 如果有具体的数据结构错误，这里会打印出来
+                    logger.error(f"购物车数据解析失败: {e}")
         else:
-            print(f"购物车同步失败，HTTP 状态码: {res.status_code}")
+            logger.error(f"购物车同步失败，HTTP 状态码: {res.status_code}")
             try:
-                print(f"响应详情: {res.text}")
+                logger.error(f"响应详情: {res.text}")
             except:
                 pass
         return None
@@ -92,14 +93,14 @@ class CartModule:
             state_data = json_data.get("state")
             price_data = json_data.get("price")
             if state_data:
-                from ..models.cart import CartPrice
+                from ..types.cart import CartPrice
                 self.client.cart_state = CartState(**state_data)
                 if price_data:
                     self.client.cart_price = CartPrice(**price_data)
                 self.client.save_session()
                 return self.client.cart_state
         else:
-            print(f"加购优惠失败: {response.status_code} - {response.text}")
+            logger.error(f"加购优惠失败: {response.status_code} - {response.text}")
         return None
 
     def add_item(self, sku: str, quantity: int = 1, **kwargs) -> Optional[CartState]:
@@ -156,14 +157,14 @@ class CartModule:
             price_data = data.get("price")
             if state_data:
                 try:
-                    from ..models.cart import CartPrice
+                    from ..types.cart import CartPrice
                     self.client.cart_state = CartState(**state_data)
                     if price_data:
                         self.client.cart_price = CartPrice(**price_data)
                     self.client.save_session()
                     return self.client.cart_state
                 except Exception as e:
-                    print(f"购物车状态解析失败: {e}")
+                    logger.error(f"购物车状态解析失败: {e}")
         else:
-            print(f"加购失败: {res.status_code} - {res.text}")
+            logger.error(f"加购失败: {res.status_code} - {res.text}")
         return None
