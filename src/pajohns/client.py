@@ -42,6 +42,7 @@ class PajohnsClient:
         from .resources.payment import PaymentModule
         from .resources.deals import DealsModule
         from .resources.location import LocationModule
+        from .resources.checkout import CheckoutModule
 
         self.session_file = session_file
         self.session = requests.Session()
@@ -60,6 +61,7 @@ class PajohnsClient:
         self.payment = PaymentModule(self)
         self.deals = DealsModule(self)
         self.location = LocationModule(self)
+        self.checkout = CheckoutModule(self)
 
         self.load_session()
 
