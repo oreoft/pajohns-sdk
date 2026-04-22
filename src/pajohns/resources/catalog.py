@@ -33,5 +33,6 @@ class CatalogModule:
         res = self.client.get_trpc("toppings.getToppingsByCategory", {"storeId": store_id, "availableToppingIds": available_ids})
         if res.status_code == 200:
             data = res.json().get("result", {}).get("data", {}).get("json", {})
+            # Ensure we return a model instance
             return ToppingsByCategoryResponse(**data)
         return None

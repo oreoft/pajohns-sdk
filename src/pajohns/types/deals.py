@@ -75,18 +75,21 @@ class ProductGroup(BaseModel):
     image_url: Optional[str] = Field(None, alias="imageURL")
     web_image_url: Optional[str] = Field(None, alias="webImageURL")
     menu_category: str = Field(..., alias="menuCategory")
-    product_skus: List[str] = Field(default_factory=list, alias="productSkus")
+    # 严格模式：明确处理两种可能的格式
+    product_skus: List[str] | Dict[str, str] = Field(default_factory=list, alias="productSkus")
     available_topping_ids: List[int] = Field(default_factory=list, alias="availableToppingIds")
     available_instructions: List[InstructionGroup] = Field(default_factory=list, alias="availableInstructions")
     available_sizes: List[PizzaSize] = Field(default_factory=list, alias="availableSizes")
     available_types: List[CrustType] = Field(default_factory=list, alias="availableTypes")
+    default_topping_ids: List[int] = Field(default_factory=list, alias="defaultToppingIds")
+    default_sauce_id: Optional[int] = Field(None, alias="defaultSauceId")
     default_size_id: Optional[int] = Field(None, alias="defaultSizeId")
     default_types_id: Optional[int] = Field(None, alias="defaultTypesId")
     max_toppings: int = Field(7, alias="maxToppings")
     max_same_topping: int = Field(2, alias="maxSameTopping")
 
 class DealStep(BaseModel):
-    title: str
+    title: Optional[str] = None
     quantity: int
     tag_line: Optional[str] = Field(None, alias="tagLine")
     product_group_ids: List[str] = Field(..., alias="productGroupIds")
@@ -108,9 +111,32 @@ class AvailableOptions(BaseModel):
     available_sizes: List[PizzaSize] = Field(default_factory=list, alias="availableSizes")
     available_topping_ids: List[int] = Field(default_factory=list, alias="availableToppingIds")
     available_types: List[CrustType] = Field(default_factory=list, alias="availableTypes")
+    default_topping_ids: List[int] = Field(default_factory=list, alias="defaultToppingIds")
+    default_sauce_id: Optional[int] = Field(None, alias="defaultSauceId")
+    default_size_id: Optional[int] = Field(None, alias="defaultSizeId")
+    default_types_id: Optional[int] = Field(None, alias="defaultTypesId")
     product_group_id: str = Field(..., alias="productGroupId")
     menu_category: str = Field(..., alias="menuCategory")
     is_eam: bool = Field(False, alias="isEam")
 
 class AvailableOptionsMap(BaseModel):
     available_options_by_sku: Dict[str, AvailableOptions] = Field(..., alias="availableOptionsBySku")
+
+# --- 加购选配模型 (Input Models) ---
+
+class ToppingSelection(BaseModel):
+    topping_id: int = Field(..., alias="toppingId")
+    topping_side: str = Field("WHOLE", alias="toppingSide")
+    topping_quantity: int = Field(1, alias="toppingQuantity")
+
+class DealProductSelection(BaseModel):
+    sku: str
+    product_group_id: str = Field(..., alias="productGroupId")
+    quantity: int = 1
+    toppings: List[int | ToppingSelection] = Field(default_factory=list)
+    sauce_id: Optional[int] = Field(None, alias="sauceId")
+    instructions: List[int] = Field(default_factory=list)
+    product_modification_codes: List[str] = Field(default_factory=list, alias="productModificationCodes")
+    sides: List[Any] = Field(default_factory=list)
+    papa_sized: bool = Field(False, alias="papaSized")
+    product_configuration_id: int = Field(0, alias="productConfigurationId")

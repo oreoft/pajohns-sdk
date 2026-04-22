@@ -1,15 +1,18 @@
+from __future__ import annotations
 from typing import List, Optional, Dict, Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient
+    from ..types import DealOffer
+    from ..types.deals import DealDetail, AvailableOptionsMap, DealConfig
 
 class DealsModule:
     def __init__(self, client: 'PajohnsClient'):
         self.client = client
 
-    def get_by_store(self, store_id: int) -> List['DealOffer']:
+    def get_by_store(self, store_id: int) -> List[DealOffer]:
         """获取门店当前所有优惠"""
-        from ..types import DealOffer
+        from ..types import DealOffer # 运行时仍需导入
         params = {"storeId": store_id, "isDesktop": True}
         res = self.client.get_trpc("deals.getByStore", params, referer="/order/specials")
         if res.status_code == 200:
@@ -17,22 +20,42 @@ class DealsModule:
             return [DealOffer(**d) for d in deals_raw]
         return []
 
-    def get_product_groups_by_cart(self, store_id: int, deals: List[Dict[str, Any]]) -> Dict[str, 'DealDetail']:
+    def get_deal(self, deal_id: int) -> Optional[DealConfig]:
+        """获取优惠套餐的详细配置信息"""
+        from ..types.deals import DealConfig # 运行时仍需导入
+        params = {"dealId": deal_id, "storeId": self.client.session_data.get("store_id", 4106)}
+        res = self.client.get_trpc("deals.getDeal", params, referer="/order/specials")
+        if res.status_code == 200:
+            data = res.json().get("result", {}).get("data", {}).get("json", {})
+            return DealConfig(**data)
+        return None
+
+    def get_product_groups_by_cart(self, store_id: int, deals: List[Dict[str, Any]]) -> Dict[str, DealDetail]:
         """解析购物车中 Deal 对应的产品组配置"""
-        from ..types.deals import DealDetail
-        params = {"deals": deals, "storeId": store_id}
+        from ..types.deals import DealDetail # 运行时仍需导入
+        # API 要求即使是新 Deal，也要有 products: [] 字段
+        formatted_deals = []
+        for d in deals:
+            copy = d.copy()
+            if "products" not in copy:
+                copy["products"] = []
+            formatted_deals.append(copy)
+            
+        params = {"deals": formatted_deals, "storeId": store_id}
         res = self.client.get_trpc("deals.getAllProductGroupsByDealsCart", params, referer="/order/cart")
         if res.status_code == 200:
             data = res.json().get("result", {}).get("data", {}).get("json", {})
             return {deal_id: DealDetail(**detail) for deal_id, detail in data.items()}
         return {}
 
-    def get_available_options_deals_map(self, store_id: int) -> Dict[str, 'AvailableOptionsMap']:
+    def get_available_options_deals_map(self, store_id: int) -> Dict[str, AvailableOptionsMap]:
         """获取门店可用的优惠选项映射"""
-        from ..types.deals import AvailableOptionsMap
+        from ..types.deals import AvailableOptionsMap # 运行时仍需导入
         params = {"storeId": store_id}
         res = self.client.get_trpc("deals.getAvailableOptionsDealsMap", params, referer="/order/specials")
         if res.status_code == 200:
             data = res.json().get("result", {}).get("data", {}).get("json", {})
-            return {deal_id: AvailableOptionsMap(**detail) for deal_id, detail in data.items()}
+            if not isinstance(data, dict):
+                return {}
+            return {str(k): AvailableOptionsMap(**v) for k, v in data.items()}
         return {}

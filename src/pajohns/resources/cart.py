@@ -1,8 +1,10 @@
+from __future__ import annotations
 from typing import List, Optional, Dict, Any, TYPE_CHECKING
 from ..types.cart import CartState, CartResponse, CartPrice
 
 if TYPE_CHECKING:
     from ..client import PajohnsClient
+    from ..types.deals import DealProductSelection, ToppingSelection
 
 from ..logger import logger
 
@@ -69,16 +71,67 @@ class CartModule:
             logger.error(f"购物车同步失败: {res.status_code} - {res.text}")
         return None
 
-    def add_deal(self, deal_id: int, products: List[Dict[str, Any]], promo_code: Optional[str] = None) -> Optional[CartState]:
+    def _format_product(self, product_data: Dict[str, Any] | DealProductSelection) -> Dict[str, Any]:
+        """统一格式化产品数据，确保符合 API 规范"""
+        # 如果是模型，先转为字典 (使用别名)
+        if isinstance(product_data, DealProductSelection):
+            p = product_data.model_dump(by_alias=True, exclude_none=True)
+        else:
+            p = product_data.copy()
+        
+        # 处理 sectionWhole/One/Two
+        if "sectionWhole" not in p:
+            toppings = p.pop("toppings", [])
+            formatted_toppings = []
+            for t in toppings:
+                if isinstance(t, int):
+                    formatted_toppings.append({
+                        "toppingId": t,
+                        "toppingSide": "WHOLE",
+                        "toppingQuantity": 1
+                    })
+                elif isinstance(t, (dict, ToppingSelection)):
+                    # 如果是模型或字典，补全默认值
+                    t_dict = t.model_dump(by_alias=True) if hasattr(t, "model_dump") else t.copy()
+                    if "toppingSide" not in t_dict: t_dict["toppingSide"] = "WHOLE"
+                    if "toppingQuantity" not in t_dict: t_dict["toppingQuantity"] = 1
+                    formatted_toppings.append(t_dict)
+            
+            p["sectionWhole"] = {"toppings": formatted_toppings}
+        
+        if "sectionOne" not in p: p["sectionOne"] = None
+        if "sectionTwo" not in p: p["sectionTwo"] = None
+        
+        # 处理必填默认字段
+        defaults = {
+            "instructions": [],
+            "productModificationCodes": [],
+            "sides": [],
+            "papaSized": False,
+            "productConfigurationId": 0,
+            "quantity": p.get("quantity", 1),
+            "sauceId": p.get("sauceId") or 429
+        }
+        for key, val in defaults.items():
+            if key not in p:
+                p[key] = val
+        
+        return p
+
+    def add_deal(self, deal_id: int, products: List[Dict[str, Any] | DealProductSelection], promo_code: Optional[str] = None) -> Optional[CartState]:
         """优惠套餐加购"""
+        formatted_products = [self._format_product(p) for p in products]
         payload = {
             "dealId": deal_id,
             "quantity": 1,
-            "products": products,
+            "products": formatted_products,
             "currentCartState": self._prepare_cart_payload(),
             "promoCode": promo_code,
             "vendorRewardId": None
         }
+        
+        import json
+        logger.debug(f"加购优惠 Payload: {json.dumps(payload, indent=2)}")
         
         res = self.client.post_trpc("cart.addToCartWithDeal", payload, referer="/order/specials")
         if res.status_code == 200:
@@ -90,43 +143,16 @@ class CartModule:
 
     def add_item(self, sku: str, quantity: int = 1, **kwargs) -> Optional[CartState]:
         """普通单品加购"""
-        payload = {
-            "sku": sku,
-            "quantity": quantity,
-            "currentCartState": self._prepare_cart_payload()
-        }
-        
-        # 处理 kwargs 映射到驼峰命名
-        mapping = {
-            "sauce_id": "sauceId",
-            "instructions": "instructions",
-            "product_modification_codes": "productModificationCodes",
-            "papa_sized": "papaSized",
-            "product_configuration_id": "productConfigurationId",
-            "sides": "sides"
-        }
-        
+        # 将 kwargs 转换为模型需要的字段
+        raw_product = {"sku": sku, "quantity": quantity}
         for k, v in kwargs.items():
-            if k in mapping:
-                payload[mapping[k]] = v
-            elif k == "toppings":
-                payload["sectionWhole"] = {"toppings": v}
-            elif k == "section_one":
-                payload["sectionOne"] = v
-            elif k == "section_two":
-                payload["sectionTwo"] = v
-            else:
-                payload[k] = v
-
-        # 补全默认必填字段
-        if "instructions" not in payload: payload["instructions"] = []
-        if "productModificationCodes" not in payload: payload["productModificationCodes"] = []
-        if "sides" not in payload: payload["sides"] = []
-        if "sectionWhole" not in payload: payload["sectionWhole"] = {"toppings": []}
-        if "sectionOne" not in payload: payload["sectionOne"] = None
-        if "sectionTwo" not in payload: payload["sectionTwo"] = None
-        if "papaSized" not in payload: payload["papaSized"] = False
-        if "productConfigurationId" not in payload: payload["productConfigurationId"] = 0
+            # 简单映射
+            key = k.replace("_", "") if "_" in k else k
+            if key == "toppings": key = "toppings"
+            raw_product[key] = v
+            
+        payload = self._format_product(raw_product)
+        payload["currentCartState"] = self._prepare_cart_payload()
              
         res = self.client.post_trpc("cart.addToCart", payload)
         if res.status_code == 200:

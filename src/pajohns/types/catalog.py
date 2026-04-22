@@ -1,8 +1,10 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional, Dict
 
 class PapaSize(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
     sku: str
+# ... (rest of models need this too)
     product_type_id: int = Field(..., alias="productTypeId")
     base_ingredient_type_id: int = Field(..., alias="baseIngredientTypeId")
     size_id: int = Field(..., alias="sizeId")
@@ -10,6 +12,7 @@ class PapaSize(BaseModel):
     price: float
 
 class ProductDetails(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
     sku: str
     name: str
     title: Optional[str] = None
@@ -30,6 +33,7 @@ class ProductDetails(BaseModel):
     max_toppings: Optional[int] = Field(None, alias="maxToppings")
     max_same_topping: Optional[int] = Field(None, alias="maxSameTopping")
     available_sauce_ids: List[int] = Field(default_factory=list, alias="availableSauceIds")
+    available_topping_ids: List[int] = Field(default_factory=list, alias="availableToppingIds")
     default_sauce_id: Optional[int] = Field(None, alias="defaultSauceId")
     calories: Optional[int] = None
     number_of_slices: Optional[int] = Field(None, alias="numberOfSlices")
@@ -76,6 +80,7 @@ class Topping(BaseModel):
     national: bool
 
 class ToppingsByCategoryResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
     cheese_toppings: List[Topping] = Field(..., alias="cheeseToppings")
     non_cheese_toppings: Dict[str, List[Topping]] = Field(..., alias="nonCheeseToppings")
     all_toppings: Dict[str, List[Topping]] = Field(..., alias="allToppings")
