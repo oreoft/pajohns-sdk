@@ -99,76 +99,57 @@ class PajohnsClient:
             logger.error(f"Network error on GET {endpoint}: {e}")
             raise NetworkError(f"Network request failed: {e}") from e
 
-    def login(self, request: 'LoginRequest'):
+    def login(self, cookie_str: str) -> 'LoginResponse':
         """
-        使用无头浏览器执行登录，这是绕过 Akamai 安全策略的唯一稳定方案。
+        Takes over a browser session using a raw cookie string.
+        Returns a LoginResponse populated with user data from the imported session.
         """
         from .types.auth import LoginResponse
-        logger.info(f"Using browser to login: {request.email}")
         
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:
-            logger.error("Playwright not installed. Run: pip install playwright && playwright install chromium")
-            raise AuthError("Browser auth dependency missing: playwright")
+        success = self.import_session_from_str(cookie_str)
+        if success:
+            # Reconstruct LoginResponse from the imported session_data
+            return LoginResponse(success=True, **self.session_data)
+        else:
+            from .exceptions import AuthError
+            raise AuthError("Failed to import session from provided cookie string")
 
-        with sync_playwright() as p:
-            # 1. 启动浏览器
-            browser = p.chromium.launch(headless=True)
-            context = browser.new_context(
-                user_agent=self.COMMON_HEADERS["user-agent"],
-                viewport={'width': 1920, 'height': 1080}
-            )
-            page = context.new_page()
+    def import_session_from_str(self, cookie_str: str):
+        """
+        Manually import a session from a raw browser cookie string.
+        """
+        import urllib.parse
+        import json
+        
+        logger.info("Importing session from raw cookie string...")
+        
+        # 1. Parse cookie string into a dict
+        cookie_dict = {}
+        for item in cookie_str.split(";"):
+            item = item.strip()
+            if "=" in item:
+                key, val = item.split("=", 1)
+                cookie_dict[key] = val
+        
+        # 2. Update session cookies
+        for name, value in cookie_dict.items():
+            self.session.cookies.set(name, value, domain=".papajohns.com")
             
+        # 3. Extract critical data from auth-store cookie if present
+        if "auth-store" in cookie_dict:
             try:
-                # 2. 访问首页并触发登录
-                logger.debug("Navigating to home page...")
-                page.goto(self.BASE_URL, wait_until="domcontentloaded", timeout=45000)
-                
-                # 尝试关闭可能出现的遮罩
-                try:
-                    page.click('button:has-text("Accept"), button:has-text("OK")', timeout=5000)
-                except: pass
-
-                # 点击顶部的 LOG IN 按钮 (基于之前探测到的精准选择器)
-                logger.debug("Opening login modal...")
-                page.click('div.bg-papaGreen-base.cursor-pointer', timeout=15000)
-                
-                # 3. 填充表单
-                logger.debug(f"Filling credentials for {request.email}")
-                page.wait_for_selector('input[name="email"]', timeout=15000)
-                page.fill('input[name="email"]', request.email)
-                page.fill('input[name="password"]', request.password)
-                
-                # 4. 提交
-                page.click('button.bg-papaGreen-base:has-text("Log In")', timeout=10000)
-                
-                # 5. 等待登录成功特征 (URL 改变或 LocalStorage 写入)
-                page.wait_for_timeout(5000)
-                
-                # 6. 同步数据：Cookies
-                cookies = context.cookies()
-                for cookie in cookies:
-                    self.session.cookies.set(cookie['name'], cookie['value'], domain=cookie['domain'])
-                
-                # 7. 同步数据：LocalStorage (auth-store)
-                auth_store_raw = page.evaluate("() => localStorage.getItem('auth-store')")
-                data = {}
-                if auth_store_raw:
-                    data = json.loads(auth_store_raw).get("state", {})
-                    self.session_data.update(data)
-                
-                self.save_session()
-                browser.close()
-                
-                # 返回响应对象
-                return LoginResponse(success=True, **data)
-                
+                decoded = urllib.parse.unquote(cookie_dict["auth-store"])
+                store_data = json.loads(decoded)
+                state = store_data.get("state", {})
+                if state:
+                    self.session_data.update(state)
+                    logger.info(f"Successfully extracted customerToken for: {state.get('email')}")
             except Exception as e:
-                logger.error(f"Browser login failed: {e}")
-                browser.close()
-                raise AuthError(f"Browser authentication failed: {e}") from e
+                logger.warning(f"Failed to parse auth-store from cookies: {e}")
+
+        # 4. Save and return
+        self.save_session()
+        return True
 
     def load_session(self):
         if not self.session_file or not os.path.exists(self.session_file):
