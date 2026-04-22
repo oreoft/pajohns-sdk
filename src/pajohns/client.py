@@ -97,6 +97,7 @@ class PajohnsClient:
         logger.debug(f"GET {endpoint} - Params: {params}")
         try:
             res = self.session.get(url, headers=self._get_headers(referer), timeout=15)
+            logger.debug(f"GET {endpoint} - Res: {res.text[:1000]}")
             res.raise_for_status()
             return res
         except requests.RequestException as e:
