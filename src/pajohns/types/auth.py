@@ -1,5 +1,8 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .cart import CartState
 
 # --- Request Models ---
 
@@ -65,12 +68,10 @@ class LoginResponse(BaseModel):
 
 # --- Other Models ---
 
-from .cart import CartState
-
 class OrderHistoryItem(BaseModel):
     order_number: int = Field(..., alias="orderNumber")
     order_date: str = Field(..., alias="orderDate")
-    cart_state: Optional[CartState] = Field(None, alias="cartState")
+    cart_state: Optional['CartState'] = Field(None, alias="cartState")
     address1: Optional[str] = None
     address2: Optional[str] = None
     address3: Optional[str] = None

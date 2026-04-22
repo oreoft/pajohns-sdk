@@ -67,3 +67,6 @@ class StoreSearchData(BaseModel):
 
 class StoreSearchResponse(BaseModel):
     data: StoreSearchData
+
+class DeliverySearchResponse(BaseModel):
+    data: StoreSearchData
