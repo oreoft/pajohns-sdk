@@ -1,0 +1,16 @@
+Metadata-Version: 2.4
+Name: pajohns
+Version: 0.1.0
+Summary: Unofficial Papa John's API SDK for Python
+Home-page: https://github.com/oreoft/pajohns-sdk
+Author: oreoft
+Keywords: papa-johns,api,sdk,pizza
+Requires-Python: >=3.12
+Requires-Dist: requests>=2.25.0
+Requires-Dist: pydantic>=2.0.0
+Dynamic: author
+Dynamic: home-page
+Dynamic: keywords
+Dynamic: requires-dist
+Dynamic: requires-python
+Dynamic: summary

@@ -1,0 +1,38 @@
+# 环境与缓存
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+ENV/
+
+# 构建与打包
+build/
+dist/
+downloads/
+eggs/
+.eggs/
+*.egg-info/
+*.egg
+
+# 开发与调试工具
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# SDK 业务文件 (防止不小心把自己的账号密码或 Cookie 提交到 Git)
+session.json
+*.json
+!pyproject.toml
+examples
+
+# 测试覆盖率
+.tox/
+.coverage
+htmlcov/
+.pytest_cache/
