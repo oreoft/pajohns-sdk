@@ -9,7 +9,7 @@ class LocationModule:
 
     def get_predictions(self, address: str, country: str = "USA", latitude: float = None, longitude: float = None) -> List[AddressPrediction]:
         """
-        根据地址关键词获取建议列表
+        Get address suggestions based on keyword.
         """
         payload = {
             "address": address,

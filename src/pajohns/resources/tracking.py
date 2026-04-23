@@ -10,7 +10,7 @@ class TrackingModule:
         self.client = client
 
     def get_status(self, order_id: str, subscription_id: str) -> Optional[OrderTracking]:
-        """获取订单实时状态"""
+        """Fetch real-time order status."""
         params = {"orderId": order_id, "subscriptionId": subscription_id}
         res = self.client.get_trpc("tracking.getPapaTrackOrderStatus", params)
         if res.status_code == 200:
@@ -19,7 +19,7 @@ class TrackingModule:
         return None
 
     def get_details(self, order_id: str, subscription_id: str):
-        """获取订单详细信息（包含支付、项目等）"""
+        """Fetch detailed order information (including payment, items, etc.)."""
         params = {"orderId": order_id, "subscriptionId": subscription_id}
         res = self.client.get_trpc("tracking.getPapaTrackOrderDetails", params)
         return res.json() if res.status_code == 200 else None

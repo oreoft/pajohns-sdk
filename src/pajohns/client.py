@@ -64,7 +64,7 @@ class PajohnsClient:
         self.location = LocationModule(self)
         self.checkout = CheckoutModule(self)
 
-        # Skills（高阶业务封装）
+        # Skills (High-level business logic encapsulation)
         self.ordering = OrderingSkill(self)
 
         self.load_session()
@@ -183,11 +183,11 @@ class PajohnsClient:
                 if "cart_price" in self.session_data:
                     self.cart_price = CartPrice(**self.session_data["cart_price"])
                 
-                # 兼容旧格式
+                # Compatibility with legacy format
                 if "storeId" in self.session_data and "store_id" not in self.session_data:
                     self.session_data["store_id"] = self.session_data["storeId"]
 
-                # 终极搜刮：从 Cookie 中提取门店 ID
+                # Extract Store ID from Cookie as a last resort
                 if "store_id" not in self.session_data and "location" in cookies:
                     import re
                     match = re.search(r"storeId=(\d+)", cookies["location"])

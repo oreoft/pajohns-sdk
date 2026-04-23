@@ -10,7 +10,7 @@ class AuthModule:
         self.client = client
 
     def get_profile(self) -> Optional[UserProfile]:
-        """获取当前登录用户的资料"""
+        """Fetch the profile of the currently logged-in user."""
         customer_id = self.client.session_data.get("customerId")
         if not customer_id: return None
         
@@ -22,11 +22,11 @@ class AuthModule:
         return None
 
     def get_history(self, store_id: Optional[int] = None) -> List[OrderHistoryItem]:
-        """获取用户的历史订单"""
+        """Fetch the order history of the user."""
         customer_id = self.client.session_data.get("customerId")
         if not customer_id: return []
         
-        # 如果未指定 store_id，尝试从 session 或 cart_state 获取
+        # If store_id not specified, try to fetch from session or cart_state
         if not store_id:
             store_id = self.client.session_data.get("storeId")
         if not store_id and self.client.cart_state:

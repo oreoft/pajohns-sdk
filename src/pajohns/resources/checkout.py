@@ -12,21 +12,21 @@ class CheckoutModule:
         self.client = client
 
     def get_braintree_token(self) -> Optional[str]:
-        """获取 Braintree 客户端 Token"""
+        """Fetch the Braintree client token."""
         url = "https://www.papajohns.com/api/v6/orders/btclient/token"
         headers = {
             "accept": "application/json, text/plain, */*",
             "referer": "https://www.papajohns.com/order/checkout",
             "pj-client-app": "WEB"
         }
-        # 继承 session 中的 cookies 和 pj-authorization
+        # Inherit cookies and pj-authorization from session
         res = self.client.session.get(url, headers=headers)
         if res.status_code == 200:
             return res.json().get("data", {}).get("clientToken")
         return None
 
     def extract_fingerprint(self, client_token: str) -> Optional[str]:
-        """从 Base64 编码的 clientToken 中提取 authorizationFingerprint"""
+        """Extract authorizationFingerprint from the Base64-encoded clientToken."""
         try:
             decoded = base64.b64decode(client_token).decode("utf-8")
             data = json.loads(decoded)
@@ -35,16 +35,16 @@ class CheckoutModule:
             return None
 
     def get_paypal_link(self) -> Optional[str]:
-        """一键生成 PayPal 支付跳转链接"""
-        # 1. 获取 BT Token
+        """Generate a PayPal payment redirect link in one step."""
+        # 1. Fetch BT Token
         client_token = self.get_braintree_token()
         if not client_token:
             return None
             
-        # 2. 提取指纹
+        # 2. Extract Fingerprint
         fingerprint = self.extract_fingerprint(client_token)
         if not fingerprint:
             return None
             
-        # 3. 通过 Payment 模块申请 PayPal 链接
+        # 3. Request PayPal link via Payment module
         return self.client.payment.setup_paypal_agreement(fingerprint)

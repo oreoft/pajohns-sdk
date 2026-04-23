@@ -106,7 +106,7 @@ class CrustFlavor(PajohnsBaseModel):
 
 class CrustsResponse(PajohnsBaseModel):
     model_config = ConfigDict(populate_by_name=True)
-    # 键是 "sizeId-crustTypeId" 格式，例如 "1-4"
+    # Keys are in "sizeId-crustTypeId" format, e.g., "1-4"
     crust_types: Dict[str, List[CrustType]] = Field(default_factory=dict, alias="crustTypes")
     crust_flavors: Dict[str, List[CrustFlavor]] = Field(default_factory=dict, alias="crustFlavors")
 

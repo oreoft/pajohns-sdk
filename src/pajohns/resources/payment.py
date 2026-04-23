@@ -11,7 +11,7 @@ class PaymentModule:
         self.client = client
 
     def setup_paypal_agreement(self, auth_fingerprint: str) -> Optional[str]:
-        """向 Braintree 申请 PayPal 授权链接"""
+        """Request a PayPal billing agreement link from Braintree."""
         url = "https://api.braintreegateway.com/merchants/m5nfzd4kd67sdkp2/client_api/v1/paypal_hermes/setup_billing_agreement"
         
         headers = {

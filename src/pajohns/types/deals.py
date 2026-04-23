@@ -123,7 +123,7 @@ class AvailableOptions(PajohnsBaseModel):
 class AvailableOptionsMap(PajohnsBaseModel):
     available_options_by_sku: Dict[str, AvailableOptions] = Field(..., alias="availableOptionsBySku")
 
-# --- 加购选配模型 (Input Models) ---
+# --- Deal Customization Input Models ---
 
 class ToppingSelection(PajohnsBaseModel):
     topping_id: int = Field(..., alias="toppingId")

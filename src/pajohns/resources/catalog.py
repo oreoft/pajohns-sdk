@@ -9,7 +9,7 @@ class CatalogModule:
         self.client = client
 
     def get_by_skus(self, skus: List[str], store_id: int = None) -> List['ProductDetails']:
-        """批量获取产品详情"""
+        """Fetch multiple product details."""
         from ..types import ProductDetails
         if not store_id:
             store_id = self.client.session_data.get("store_id")
@@ -24,12 +24,12 @@ class CatalogModule:
         return products
 
     def get_product(self, sku: str, store_id: int = None) -> Optional['ProductDetails']:
-        """获取单个产品详情"""
+        """Fetch details for a single product."""
         products = self.get_by_skus([sku], store_id)
         return products[0] if products else None
 
     def get_toppings(self, store_id: int, available_ids: List[int]) -> Optional['ToppingsByCategoryResponse']:
-        """获取门店可用配料列表"""
+        """Fetch available toppings list for a store."""
         from ..types import ToppingsByCategoryResponse
         res = self.client.get_trpc("toppings.getToppingsByCategory", {"storeId": store_id, "availableToppingIds": available_ids})
         if res.status_code == 200:
@@ -38,7 +38,7 @@ class CatalogModule:
         return None
 
     def get_crusts(self, store_id: int = None) -> Optional['CrustsResponse']:
-        """获取门店所有可用的饼底类型和风味（包含差价信息）"""
+        """Fetch all available crust types and flavors for a store (includes price difference)."""
         from ..types.catalog import CrustsResponse
         if not store_id:
             store_id = self.client.session_data.get("store_id")
@@ -50,7 +50,7 @@ class CatalogModule:
         return None
 
     def get_sauces(self, store_id: int = None) -> List['SauceItem']:
-        """获取门店所有可用的底酱"""
+        """Fetch all available sauces for a store."""
         from ..types.catalog import SauceItem
         if not store_id:
             store_id = self.client.session_data.get("store_id")
@@ -62,10 +62,10 @@ class CatalogModule:
         return []
 
     def get_instruction_groups(self) -> List[List[Any]]:
-        """获取制作要求选项（烘焙、切割等）
-        返回格式: [[1, "SAUCE_PORTION"], [2, "CHEESE"], ...]
+        """Fetch instruction groups (bake, cut, etc.).
+        Return format: [[1, "SAUCE_PORTION"], [2, "CHEESE"], ...]
         """
-        # 这个请求有一个特殊的 meta 字段，我们使用 raw post 来模拟
+        # This request has a special meta field; using raw post to simulate.
         payload = {"json": None, "meta": {"values": ["undefined"]}}
         res = self.client.get_trpc("instructionGroups.getAll", payload)
         if res.status_code == 200:
@@ -73,7 +73,7 @@ class CatalogModule:
         return []
 
     def get_nutritional_info(self, product_group_id: str) -> Optional['NutritionalInfoResponse']:
-        """获取营养表信息"""
+        """Fetch nutritional table info."""
         from ..types.catalog import NutritionalInfoResponse
         res = self.client.get_trpc("productBuilder.getNutritionalInfo", {"productGroupId": product_group_id})
         if res.status_code == 200:
