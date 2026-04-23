@@ -78,3 +78,53 @@ class DealsModule:
                 return {}
             return {str(k): AvailableOptionsMap(**v) for k, v in data.items()}
         return {}
+
+    def get_deal_context(self, deal_id: int) -> Optional['DealContext']:
+        """【超级接口】一键获取点餐所需的所有背景数据上下文"""
+        from ..types.deals import DealContext
+        
+        # 1. 激活并获取套餐基本配置
+        config = self.get_deal_by_id(deal_id)
+        if not config:
+            return None
+            
+        # 2. 并行/顺序抓取其他配套数据 (复刻 UI 行为)
+        store_id = self.client.session_data.get("store_id")
+        
+        # 2.1 配料
+        all_topping_ids = []
+        for pg in config.product_groups:
+            if pg.available_topping_ids:
+                all_topping_ids.extend(pg.available_topping_ids)
+        toppings = self.client.catalog.get_toppings(store_id, list(set(all_topping_ids)))
+        
+        # 2.2 底酱
+        sauces = self.client.catalog.get_sauces(store_id)
+        
+        # 2.3 制作指令
+        instruction_groups = self.client.catalog.get_instruction_groups()
+        
+        # 2.4 可选映射 (饼底/尺寸)
+        options_map = self.get_available_options_deals_map(store_id)
+        relevant_options = options_map.get(str(deal_id))
+        
+        # 2.5 付费底盘与进阶选配 (Epic Stuffed Crust 等)
+        premium_crust_data = self.client.catalog.get_crusts(store_id)
+        premium_crusts = premium_crust_data.crust_types if premium_crust_data else {}
+        crust_flavors = premium_crust_data.crust_flavors if premium_crust_data else {}
+        
+        # 2.6 营养信息 (取第一个产品组的作为参考)
+        nutritional_info = None
+        if config.product_groups:
+            nutritional_info = self.client.catalog.get_nutritional_info(config.product_groups[0].product_group_id)
+            
+        return DealContext(
+            dealConfig=config,
+            toppings=toppings,
+            sauces=sauces,
+            instructionGroups=instruction_groups,
+            nutritionalInfo=nutritional_info,
+            availableOptionsMap=relevant_options,
+            premiumCrusts=premium_crusts,
+            crustFlavors=crust_flavors
+        )

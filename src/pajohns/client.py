@@ -43,6 +43,7 @@ class PajohnsClient:
         from .resources.deals import DealsModule
         from .resources.location import LocationModule
         from .resources.checkout import CheckoutModule
+        from .skills.ordering_skill import OrderingSkill
 
         self.session_file = session_file
         self.session = requests.Session()
@@ -50,7 +51,7 @@ class PajohnsClient:
         self.customer_token: Optional[str] = None
         self.customer_id: Optional[int] = None
         self.cart_state: Optional['CartState'] = None
-        self.cart_price: Optional['CartPrice'] = None  # Stores the latest checkout financial breakdown
+        self.cart_price: Optional['CartPrice'] = None
 
         # Resource Modules
         self.auth = AuthModule(self)
@@ -62,6 +63,9 @@ class PajohnsClient:
         self.deals = DealsModule(self)
         self.location = LocationModule(self)
         self.checkout = CheckoutModule(self)
+
+        # Skills（高阶业务封装）
+        self.ordering = OrderingSkill(self)
 
         self.load_session()
 

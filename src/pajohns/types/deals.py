@@ -108,11 +108,11 @@ class DealDetail(PajohnsBaseModel):
     products: Optional[Dict[str, Any]] = Field(default_factory=dict) # Map of SKU to its configuration
 
 class AvailableOptions(PajohnsBaseModel):
-    available_instructions: List[InstructionGroup] = Field(default_factory=list, alias="availableInstructions")
-    available_sizes: List[PizzaSize] = Field(default_factory=list, alias="availableSizes")
-    available_topping_ids: List[int] = Field(default_factory=list, alias="availableToppingIds")
-    available_types: List[CrustType] = Field(default_factory=list, alias="availableTypes")
-    default_topping_ids: List[int] = Field(default_factory=list, alias="defaultToppingIds")
+    available_instructions: Optional[List[InstructionGroup]] = Field(default_factory=list, alias="availableInstructions")
+    available_sizes: Optional[List[PizzaSize]] = Field(default_factory=list, alias="availableSizes")
+    available_topping_ids: Optional[List[int]] = Field(default_factory=list, alias="availableToppingIds")
+    available_types: Optional[List[CrustType]] = Field(default_factory=list, alias="availableTypes")
+    default_topping_ids: Optional[List[int]] = Field(default_factory=list, alias="defaultToppingIds")
     default_sauce_id: Optional[int] = Field(None, alias="defaultSauceId")
     default_size_id: Optional[int] = Field(None, alias="defaultSizeId")
     default_types_id: Optional[int] = Field(None, alias="defaultTypesId")
@@ -141,3 +141,13 @@ class DealProductSelection(PajohnsBaseModel):
     sides: List[Any] = Field(default_factory=list)
     papa_sized: bool = Field(False, alias="papaSized")
     product_configuration_id: int = Field(0, alias="productConfigurationId")
+
+class DealContext(PajohnsBaseModel):
+    deal_config: DealConfig = Field(..., alias="dealConfig")
+    toppings: Optional[Any] = None
+    sauces: List[Any] = Field(default_factory=list)
+    instruction_groups: List[Any] = Field(default_factory=list, alias="instructionGroups")
+    nutritional_info: Optional[Any] = Field(None, alias="nutritionalInfo")
+    available_options_map: Optional[AvailableOptionsMap] = Field(None, alias="availableOptionsMap")
+    premium_crusts: Dict[str, List[Any]] = Field(default_factory=dict, alias="premiumCrusts")
+    crust_flavors: Dict[str, List[Any]] = Field(default_factory=dict, alias="crustFlavors")
