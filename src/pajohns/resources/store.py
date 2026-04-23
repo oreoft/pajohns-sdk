@@ -5,6 +5,8 @@ from ..types import StoreDetails
 if TYPE_CHECKING:
     from ..client import PajohnsClient
 
+from ..logger import logger
+
 class StoreModule:
     def __init__(self, client: 'PajohnsClient'):
         self.client = client
@@ -60,6 +62,11 @@ class StoreModule:
         if res.status_code == 200:
             data = res.json().get("result", {}).get("data", {}).get("json", {})
             if data:
+                # 关键：动态提取区域 ID (优先取根目录，兜底取 location 内部)
+                tid = data.get("territoryId") or data.get("storeLocation", {}).get("territoryId")
+                if tid:
+                    self.client.session_data["delivery_territory_id"] = tid
+                    logger.debug(f"📍 动态捕获区域 ID: {tid}")
                 return StoreDetails(**data)
         
         # 兜底方案：如果 ID 查询失败，尝试通过邮编搜索来找到该门店

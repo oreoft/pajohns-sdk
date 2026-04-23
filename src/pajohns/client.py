@@ -84,11 +84,16 @@ class PajohnsClient:
         try:
             final_payload = payload if "json" in payload else {"json": payload}
             res = self.session.post(url, headers=self._get_headers(referer), json=final_payload, timeout=15)
+            if res.status_code >= 400:
+                logger.error(f"tRPC Error {res.status_code}: {res.text}")
             res.raise_for_status()
             return res
         except requests.RequestException as e:
-            logger.error(f"Network error on POST {endpoint}: {e}")
-            raise NetworkError(f"Network request failed: {e}") from e
+            error_msg = f"Network request failed: {e}"
+            if hasattr(e, 'response') and e.response is not None:
+                error_msg += f" | Body: {e.response.text}"
+            logger.error(error_msg)
+            raise NetworkError(error_msg) from e
 
     def get_trpc(self, endpoint: str, params: Dict[str, Any], referer: str = "/"):
         input_str = json.dumps({"json": params}, separators=(',', ':'))
@@ -169,8 +174,21 @@ class PajohnsClient:
 
                 if "cart_state" in self.session_data:
                     self.cart_state = CartState(**self.session_data["cart_state"])
+                    if "store_id" not in self.session_data:
+                        self.session_data["store_id"] = self.cart_state.store_id
                 if "cart_price" in self.session_data:
                     self.cart_price = CartPrice(**self.session_data["cart_price"])
+                
+                # 兼容旧格式
+                if "storeId" in self.session_data and "store_id" not in self.session_data:
+                    self.session_data["store_id"] = self.session_data["storeId"]
+
+                # 终极搜刮：从 Cookie 中提取门店 ID
+                if "store_id" not in self.session_data and "location" in cookies:
+                    import re
+                    match = re.search(r"storeId=(\d+)", cookies["location"])
+                    if match:
+                        self.session_data["store_id"] = int(match.group(1))
         except Exception as e:
             logger.error(f"Failed to load session file: {e}")
 
@@ -179,7 +197,8 @@ class PajohnsClient:
         self.session_data["cookies"] = self.session.cookies.get_dict()
         if self.cart_state:
             self.session_data["cart_state"] = self.cart_state.model_dump(by_alias=True)
-            self.session_data["shopcartId"] = self.cart_state.shopcart_id
+            self.session_data["shopcart_id"] = self.cart_state.shopcart_id
+            self.session_data["store_id"] = self.cart_state.store_id
         if self.cart_price:
             self.session_data["cart_price"] = self.cart_price.model_dump(by_alias=True)
 

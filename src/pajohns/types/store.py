@@ -53,6 +53,7 @@ class StoreDetails(PajohnsBaseModel):
     available_for_pickup: bool = Field(False, alias="availableForPickup")
     curbside_enabled: bool = Field(False, alias="curbsideEnabled")
     order_ready_time: Optional[str] = Field(None, alias="orderReadyTime")
+    delivery_territory_id: Optional[int] = Field(None, alias="deliveryTerritoryId")
 
 class Timeslot(PajohnsBaseModel):
     date: str
