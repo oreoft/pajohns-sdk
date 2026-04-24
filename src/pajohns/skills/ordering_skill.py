@@ -13,22 +13,7 @@ if TYPE_CHECKING:
     from ..types.deals import DealContext
 
 
-# ─────────────────────────────────────────────
-# Internal Constants: Semantic mapping for instruction groups
-# ─────────────────────────────────────────────
-_GROUP_LABELS = {
-    1: "Sauce Portion",
-    2: "Cheese",
-    3: "Bake",
-    4: "Cut",
-}
-
-# Mapping of typeId in SKU to CrustType names (dynamically filled from available_types)
-_SKU_TYPE_MAP = {
-    "1": "Original Crust",
-    "2": "Thin Crust",
-    "781": "New York Style Crust",
-}
+# No module-level hardcoded constants — all data is derived from API responses at runtime.
 
 # ─────────────────────────────────────────────
 # PizzaConfig: State for a single pizza
@@ -43,6 +28,7 @@ class PizzaConfig:
         self.instructions: List[Dict] = []        # [{groupId, detailId}]
         self.product_modification_codes: List[str] = []  # Paid upgrade codes
         self.is_signature: bool = bool(default_toppings)
+        self.product_configuration_id: int = 0
 
     def to_payload(self) -> Dict[str, Any]:
         return {
@@ -57,7 +43,7 @@ class PizzaConfig:
             "productModificationCodes": self.product_modification_codes,
             "sides": [],
             "papaSized": False,
-            "productConfigurationId": 0,
+            "productConfigurationId": self.product_configuration_id,
         }
 
 
@@ -260,105 +246,182 @@ class OrderingSkill:
             lines.append(f"   Recipe includes: {', '.join(default_names)}")
             lines.append("   Feel free to tell me if you'd like to modify these.\n")
 
-        # 1. SIZE
-        lines.append("**① Size**")
-        lines.append("   ▸ Large — Fixed for this deal, 8-slice cut\n")
-
-        # 2. CRUST
-        lines.append("**② Crust Type**")
-        pg_id = self.pizza_configs[pizza_index].product_group_id if pizza_index < len(self.pizza_configs) else "cyo"
+        # 1. SIZE — from API: pg.available_sizes
+        pg_id = cfg.product_group_id
         pg = next((g for g in ctx.deal_config.product_groups if g.product_group_id == pg_id), None)
-        if pg and pg.available_types:
-            lines.append("   Standard Options (Free):")
-            for t in pg.available_types:
-                lines.append(f"   ▸ {t.name} (ID: {t.id})")
-        if ctx.premium_crusts:
-            lines.append("   Premium Options (Paid):")
-            for key, crusts in ctx.premium_crusts.items():
-                if "-4" in key:
-                    for cr in crusts:
-                        lines.append(f"   ▸ 💎 {cr.name} (+${cr.price:.2f}, Code: {cr.code})")
+        lines.append("**① Size**")
+        if pg and pg.available_sizes:
+            for sz in pg.available_sizes:
+                size_label = f"{sz.name} ({sz.size})" if sz.size else sz.name
+                lines.append(f"   ▸ {size_label} (Fixed for this deal)")
+        else:
+            lines.append("   ▸ (Size info not available)")
         lines.append("")
 
-        # 3. CRUST FLAVOR
+        # 2. CRUST — from API: pg.available_types + ctx.premium_crusts
+        lines.append("**② Crust Type**")
+        if pg and pg.available_types:
+            lines.append("   Standard Options (Free):")
+            for t in sorted(pg.available_types, key=lambda x: x.sort_order or 0):
+                lines.append(f"   ▸ {t.name} (ID: {t.id})")
+        # Premium crusts: filter keys that match the current size ID
+        size_id = pg.default_size_id if pg else None
+        if ctx.premium_crusts and size_id:
+            paid = []
+            for key, crusts in ctx.premium_crusts.items():
+                if str(size_id) in key.split("-"):
+                    paid.extend(crusts)
+            if paid:
+                lines.append("   Premium Options (Paid):")
+                for cr in paid:
+                    lines.append(f"   ▸ 💎 {cr.name} (+${cr.price:.2f}, Code: {cr.code})")
+        lines.append("")
+
+        # 3. CRUST FLAVOR — from API: ctx.crust_flavors
         lines.append("**③ Crust Flavor**")
-        if ctx.crust_flavors:
-            lines.append("   Flavor Upgrades (Paid):")
+        if ctx.crust_flavors and size_id:
+            paid_flavors = []
             for key, flavors in ctx.crust_flavors.items():
-                if "-4" in key:
-                    for f in flavors:
-                        lines.append(f"   ▸ 💎 {f.name} (+${f.price:.2f}, Code: {f.code})")
+                if str(size_id) in key.split("-"):
+                    paid_flavors.extend(flavors)
+            if paid_flavors:
+                lines.append("   Flavor Upgrades (Paid):")
+                for f in paid_flavors:
+                    lines.append(f"   ▸ 💎 {f.name} (+${f.price:.2f}, Code: {f.code})")
+            else:
+                lines.append("   ▸ None (Not available at this store for this size)")
         else:
             lines.append("   ▸ None (Not available at this store)")
         lines.append("")
 
-        # 4. CUT / BAKE / SAUCE PORTION / CHEESE
+        # 4. INSTRUCTIONS (Bake, Cut, Sauce Portion, Cheese)
+        # Rendered in sort order from API, using the group's own name field — no hardcoding
+        emoji_seq = ["④", "⑤", "⑥", "⑦", "⑧", "⑨"]
         if pg and pg.available_instructions:
-            group_order = [4, 3, 1, 2]  # Cut, Bake, Sauce Portion, Cheese
-            emoji_map = {4: "④", 3: "⑤", 1: "⑥", 2: "⑦"}
-            name_map = {4: "Cut", 3: "Bake", 1: "Sauce Portion", 2: "Cheese"}
-            for gid in group_order:
-                grp = next((g for g in pg.available_instructions if g.id == gid), None)
-                if grp:
-                    label = f"**{emoji_map[gid]} {name_map[gid]}**"
-                    lines.append(label)
-                    for ins in grp.instructions:
-                        default_mark = " (Default)" if ins.id == grp.default_instruction_id else ""
-                        lines.append(f"   ▸ {ins.name}{default_mark} (detail ID: {ins.id})")
-                    lines.append("")
+            for idx, grp in enumerate(pg.available_instructions):
+                emoji = emoji_seq[idx] if idx < len(emoji_seq) else "▸"
+                lines.append(f"**{emoji} {grp.name}**")
+                if grp.description:
+                    lines.append(f"   _{grp.description}_")
+                for ins in sorted(grp.instructions, key=lambda x: x.sort_order or 0):
+                    default_mark = " (Default)" if ins.id == grp.default_instruction_id else ""
+                    lines.append(f"   ▸ {ins.name}{default_mark} (detail ID: {ins.id})")
+                lines.append("")
 
-        # 5. SAUCE
-        lines.append("**⑧ Sauce Type**")
+        # 5. SAUCE — from API: ctx.sauces
+        next_emoji_idx = len(pg.available_instructions) + 4 if (pg and pg.available_instructions) else 4
+        sauce_emoji = emoji_seq[next_emoji_idx - 4] if (next_emoji_idx - 4) < len(emoji_seq) else "⑧"
+        lines.append(f"**{sauce_emoji} Sauce Type**")
         for s in ctx.sauces:
-            lines.append(f"   ▸ {s.title} (ID: {s.id}) — {s.description or ''}")
+            desc = f" — {s.description}" if s.description else ""
+            lines.append(f"   ▸ {s.title} (ID: {s.id}){desc}")
         lines.append("")
 
-        # 6. TOPPINGS
+        # 6. TOPPINGS — from API: ctx.toppings, grouped by category name from API (no keyword guessing)
         if ctx.toppings:
-            lines.append("**⑨ Meats**")
-            for cat_name, t_list in ctx.toppings.non_cheese_toppings.items():
-                low = cat_name.lower()
-                if any(x in low for x in ["meat", "chicken", "bacon", "beef", "sausage", "anchov", "steak"]):
+            if ctx.toppings.non_cheese_toppings:
+                for cat_name, t_list in ctx.toppings.non_cheese_toppings.items():
+                    lines.append(f"**🍖 {cat_name}**")
                     for t in t_list:
                         lines.append(f"   ▸ {t.title} (ID: {t.topping_id})")
-            
-            lines.append("\n**⑩ Veggies & Others**")
-            for cat_name, t_list in ctx.toppings.non_cheese_toppings.items():
-                low = cat_name.lower()
-                if not any(x in low for x in ["meat", "chicken", "bacon", "beef", "sausage", "anchov", "steak"]):
-                    for t in t_list:
-                        lines.append(f"   ▸ {t.title} (ID: {t.topping_id})")
-
+                    lines.append("")
             if ctx.toppings.cheese_toppings:
-                lines.append("\n**⑪ Extra Cheese**")
+                lines.append("**🧀 Extra Cheese**")
                 for t in ctx.toppings.cheese_toppings:
                     lines.append(f"   ▸ {t.title} (ID: {t.topping_id})")
                 lines.append("")
 
         lines.append("---")
-        lines.append("📝 Please tell me your choices or describe your pizza (e.g., 'Thin Crust, Bacon & Mushroom, Well Done')")
+        lines.append("📝 Tell me your choices (e.g., 'Thin Crust, Bacon & Mushroom, Well Done')")
+        return "\n".join(lines)
+
+    def describe_style(self, style_id: str) -> str:
+        """Rigorous pizza style description based strictly on API-provided defaults."""
+        if not self.deal_context:
+            return "⚠️ Please select a deal first."
+        
+        ctx = self.deal_context
+        pg = next((g for g in ctx.deal_config.product_groups if g.product_group_id == style_id), None)
+        
+        if not pg:
+            return f"❌ Style ID '{style_id}' not found in this deal's configuration."
+
+        topping_map = self._build_topping_map()
+        sauce_map = {s.id: s.title for s in ctx.sauces}
+        
+        # 1. Elements of a Pizza
+        title = pg.title or style_id.replace("-", " ").title()
+        description = pg.description or ""
+        
+        # 2. Extract Sauce
+        default_sauce = sauce_map.get(pg.default_sauce_id, "Standard Pizza Sauce")
+        
+        # 3. Extract Toppings
+        default_toppings = []
+        if pg.default_topping_ids:
+            for tid in pg.default_topping_ids:
+                default_toppings.append(topping_map.get(tid, f"Ingredient #{tid}"))
+        
+        # 4. Extract Crust Options
+        crust_names = [t.name for t in pg.available_types] if pg.available_types else ["Original Crust"]
+        
+        lines = [
+            f"🔍 **Style Profile: {title}**",
+            f"_{description}_\n" if description else "",
+            "**[Core Elements]**",
+            f"• **Sauce**: {default_sauce}",
+            f"• **Default Toppings**: {', '.join(default_toppings) if default_toppings else 'None (Plain Cheese)'}",
+            f"• **Crust Options**: {', '.join(crust_names)}",
+            f"• **Size**: {pg.available_sizes[0].name if pg.available_sizes else 'Large'}",
+            "\n**[Customization]**",
+            f"• **Max Toppings Allowed**: {pg.max_toppings}",
+            "• **Instructions**: Bake and Cut are fully customizable.",
+        ]
+        
         return "\n".join(lines)
 
     def explain_option(self, option_name: str) -> str:
-        """Explains the difference between options (used when users ask 'What is the difference between X and Y?')."""
-        explanations = {
-            "original crust": "Our signature hand-tossed dough, thick and chewy.",
-            "thin crust": "A thinner, crispier crust that lets the flavor of the toppings shine.",
-            "new york style": "Large, thin, and wide slices that are perfect for folding.",
-            "epic stuffed crust": "Cheese stuffed inside the crust edge! A $4 upgrade for cheese lovers.",
-            "well done": "Baked longer for a crispier, golden-brown crust.",
-            "normal bake": "Standard baking time for a classic texture.",
-            "square cut": "Cut into small square party pieces instead of wedges.",
-            "normal cut": "Standard 8-slice wedge cut.",
-            "clean cut": "Carefully cut so slices are separated clearly, ideal for transport.",
-            "no cut": "The pizza is served whole, not sliced.",
-            "garlic parmesan cheese": "Crust edge brushed with garlic butter and topped with Parmesan cheese. A $4 aromatic upgrade.",
-        }
-        key = option_name.lower()
-        for k, v in explanations.items():
-            if k in key:
-                return f"🔍 **{option_name}**: {v}"
-        return f"🔍 About '{option_name}': I don't have a detailed description yet, but you can choose it to see its impact."
+        """Explain an option by looking it up in the live API context (no hardcoded descriptions)."""
+        if not self.deal_context:
+            return "⚠️ Please select a deal first so I can look up option details."
+
+        ctx = self.deal_context
+        key = option_name.strip().lower()
+
+        # Search in crust types (available_types)
+        for pg in ctx.deal_config.product_groups:
+            for t in (pg.available_types or []):
+                if t.name and t.name.lower() == key:
+                    return f"🔍 **{t.name}** (Crust Type, ID: {t.id}) — Available for this deal."
+
+        # Search in instruction options (bake, cut, sauce portion, cheese)
+        for pg in ctx.deal_config.product_groups:
+            for grp in (pg.available_instructions or []):
+                for ins in (grp.instructions or []):
+                    if ins.name and ins.name.lower() == key:
+                        tooltip = f" — {ins.tooltip_description}" if ins.tooltip_description else ""
+                        default = " (Default)" if ins.id == grp.default_instruction_id else ""
+                        return f"🔍 **{ins.name}**{default} ({grp.name}){tooltip}"
+
+        # Search in premium crust upgrades
+        for crusts in ctx.premium_crusts.values():
+            for cr in crusts:
+                if cr.name and cr.name.lower() == key:
+                    return f"🔍 **{cr.name}** — Premium crust upgrade (+${cr.price:.2f}, Code: {cr.code})"
+
+        # Search in crust flavors
+        for flavors in ctx.crust_flavors.values():
+            for f in flavors:
+                if f.name and f.name.lower() == key:
+                    return f"🔍 **{f.name}** — Crust flavor upgrade (+${f.price:.2f}, Code: {f.code})"
+
+        # Search in sauces
+        for s in ctx.sauces:
+            if s.title and s.title.lower() == key:
+                desc = f" — {s.description}" if s.description else ""
+                return f"🔍 **{s.title}** (Sauce, ID: {s.id}){desc}"
+
+        return f"🔍 '{option_name}': No matching option found in the current deal context. Please check the available options list."
 
     def configure_pizza(self, pizza_index: int, config: Dict[str, Any]) -> str:
         """Saves configuration for Pizza #N and returns the next step."""
@@ -367,23 +430,67 @@ class OrderingSkill:
 
         pc = self.pizza_configs[pizza_index]
 
+        # Update Style/Product Group if provided
+        if "product_group_id" in config:
+            pc.product_group_id = config["product_group_id"]
+        
+        if "product_configuration_id" in config:
+            pc.product_configuration_id = config["product_configuration_id"]
+
         # Update SKU based on crust choice
         crust_type_id = config.get("crust_type_id", 1)
         if self.deal_context:
             pg = next((g for g in self.deal_context.deal_config.product_groups if g.product_group_id == pc.product_group_id), None)
             if pg and pg.product_skus:
-                matching = [s for s in pg.product_skus if f"-{crust_type_id}-" in s]
-                pc.sku = matching[0] if matching else pg.product_skus[0]
+                if isinstance(pg.product_skus, list):
+                    matching = [s for s in pg.product_skus if f"-{crust_type_id}-" in s]
+                    pc.sku = matching[0] if matching else pg.product_skus[0]
+                elif isinstance(pg.product_skus, dict):
+                    # Handle dict-style skus if they ever appear
+                    sku_list = list(pg.product_skus.values())
+                    matching = [s for s in sku_list if f"-{crust_type_id}-" in s]
+                    pc.sku = matching[0] if matching else sku_list[0]
 
-        # Sauce
-        pc.sauce_id = config.get("sauce_id", 429)
+        # Sauce — default from API pg.default_sauce_id, not hardcoded
+        if "sauce_id" in config:
+            pc.sauce_id = config["sauce_id"]
+        elif pc.sauce_id is None and self.deal_context:
+            pg = next(
+                (g for g in self.deal_context.deal_config.product_groups if g.product_group_id == pc.product_group_id),
+                None
+            )
+            pc.sauce_id = pg.default_sauce_id if pg else None
 
-        # Instructions
+        # Instructions — use groupId from API InstructionGroup.id, not hardcoded integers
+        # Accept either a list of {groupId, detailId} dicts or legacy named keys for backward compat
         pc.instructions = []
-        if config.get("bake_detail_id"): pc.instructions.append({"groupId": 3, "detailId": config["bake_detail_id"]})
-        if config.get("cut_detail_id"): pc.instructions.append({"groupId": 4, "detailId": config["cut_detail_id"]})
-        if config.get("sauce_portion_detail_id"): pc.instructions.append({"groupId": 1, "detailId": config["sauce_portion_detail_id"]})
-        if config.get("cheese_detail_id"): pc.instructions.append({"groupId": 2, "detailId": config["cheese_detail_id"]})
+        if "instructions" in config and isinstance(config["instructions"], list):
+            # Preferred: pass [{"groupId": X, "detailId": Y}, ...] directly
+            pc.instructions = config["instructions"]
+        else:
+            # Legacy named keys: resolve groupId from API data
+            if self.deal_context:
+                pg = next(
+                    (g for g in self.deal_context.deal_config.product_groups if g.product_group_id == pc.product_group_id),
+                    None
+                )
+                grp_name_to_id: Dict[str, int] = {
+                    grp.name.upper(): grp.id
+                    for grp in (pg.available_instructions or [])
+                    if grp.name and grp.id is not None
+                } if pg else {}
+
+                legacy_map = {
+                    "bake_detail_id": "BAKE",
+                    "cut_detail_id": "CUT",
+                    "sauce_portion_detail_id": "SAUCE PORTION",
+                    "cheese_detail_id": "CHEESE",
+                }
+                for cfg_key, grp_name in legacy_map.items():
+                    if config.get(cfg_key):
+                        gid = grp_name_to_id.get(grp_name)
+                        if gid is not None:
+                            pc.instructions.append({"groupId": gid, "detailId": config[cfg_key]})
 
         # Toppings
         if "topping_ids" in config:
