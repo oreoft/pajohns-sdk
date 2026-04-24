@@ -74,18 +74,62 @@ class OrderingSkill:
         self.promo_code: Optional[str] = None
 
     # ══════════════════════════════════════
+    # Phase 0: Authentication
+    # ══════════════════════════════════════
+
+    def _is_authenticated(self) -> bool:
+        """Returns True if the session contains a valid customer token."""
+        return bool(
+            self.client.session_data.get("customerToken")
+            or self.client.session_data.get("customer_token")
+            or self.client.session_data.get("accessToken")
+        )
+
+    def login(self, cookie_str: str) -> str:
+        """
+        Authenticates using a raw browser cookie string.
+        The user should copy all cookies from papajohns.com in their browser's DevTools,
+        paste the raw cookie string here, and the SDK will import the session.
+        """
+        try:
+            result = self.client.login(cookie_str)
+            if result and result.success:
+                email = self.client.session_data.get("email", "")
+                name  = self.client.session_data.get("firstName", "")
+                ident = name or email or "Guest"
+                return (
+                    f"✅ **Logged in successfully as {ident}!**\n\n"
+                    f"Your session has been saved. You can now place orders.\n"
+                    f"Type anything to continue to store selection."
+                )
+            return "❌ Login failed. Please check the cookie string and try again."
+        except Exception as e:
+            return f"❌ Login error: {str(e)}"
+
+    # ══════════════════════════════════════
     # Phase 1: Store
     # ══════════════════════════════════════
 
     def get_or_confirm_store(self) -> str:
-        """Asks the user to confirm the store if session context exists."""
+        """Entry point. Checks auth first, then confirms the store."""
+        # 1. Check authentication
+        if not self._is_authenticated():
+            return (
+                "👋 **Welcome to Papa John's!**\n\n"
+                "To place an order, I need your account session.\n"
+                "Please paste your browser cookie string from papajohns.com:\n\n"
+                "_(How to get it: Open papajohns.com → F12 DevTools → "
+                "Application → Cookies → copy all as header string)_"
+            )
+
+        # 2. Check stored store
         sid = self.client.session_data.get("store_id")
         if not sid:
             return (
-                "🏪 Hello! I need to confirm your pickup store first.\n"
-                "Please provide your ZIP Code, and I'll find nearby stores for you."
+                "🏪 Session confirmed! Now let's find your store.\n"
+                "Please provide your ZIP Code."
             )
-        
+
         store = self.client.store.get_details(int(sid))
         if store and store.address:
             addr = f"{store.address.address1}, {store.address.city}"
