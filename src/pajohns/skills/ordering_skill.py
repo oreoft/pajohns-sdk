@@ -147,23 +147,33 @@ class OrderingSkill:
         if not stores:
             return f"😕 No Papa John's stores found near **{zip_code}**. Please try another ZIP."
         
-        lines = [f"📍 Found the following stores near **{zip_code}**. Please tell me which one you choose (Enter index or ID):\n"]
+        lines = [f"📍 Found the following stores near **{zip_code}**.\n"]
         for i, s in enumerate(stores, 1):
             addr = f"{s.address.address1}, {s.address.city}" if s.address else "Unknown address"
             lines.append(f"  {i}. **#{s.store_id}** — {addr}")
+        
+        lines.append("\n**请告诉我您选择哪家店，以及是自取 (Carryout) 还是派送 (Delivery)？**")
+        lines.append("默认：**自取 (Carryout)**")
         return "\n".join(lines)
 
-    def set_store(self, store_id: int) -> str:
-        """Confirms and switches to the specified store."""
+    def set_store(self, store_id: int, order_type: str = "CARRYOUT") -> str:
+        """Confirms and switches to the specified store and sets order type."""
         store = self.client.store.get_details(store_id)
         if not store:
             return f"❌ Store ID **#{store_id}** not found. Please try again."
         
         self.current_store_id = store_id
         self.client.session_data["store_id"] = store_id
-        self.client.cart.empty()
+        
+        # Automatically set order type (default Carryout)
+        auth_msg = self.set_order_type(order_type)
+        
         addr = f"{store.address.address1}, {store.address.city}" if store.address else ""
-        return f"✅ Switched to store **#{store_id}** — {addr}\n\nLoading today's deals for you..."
+        return (
+            f"✅ Switched to store **#{store_id}** — {addr}\n"
+            f"{auth_msg}\n\n"
+            f"Loading today's deals for you..."
+        )
 
     # ══════════════════════════════════════
     # Phase 2: Deals
@@ -226,21 +236,23 @@ class OrderingSkill:
             # For each unit in quantity, we need a config
             for _ in range(step.quantity or 1):
                 # Pick the first PG as the initial default, but we'll show all options in UI
-                if not step.product_group_ids:
-                    continue
-                
-                pg_id = step.product_group_ids[0]
-                pg = next((g for g in config.product_groups if g.product_group_id == pg_id), None)
-                
-                if pg:
-                    default_sku = ""
-                    if isinstance(pg.product_skus, list) and pg.product_skus:
-                        default_sku = pg.product_skus[0]
-                    elif isinstance(pg.product_skus, dict) and pg.product_skus:
-                        default_sku = list(pg.product_skus.values())[0]
+                # If there are multiple product groups, do NOT pre-select one.
+                # Force the user to choose by setting to None.
+                if len(step.product_group_ids) > 1:
+                    self.pizza_configs.append(PizzaConfig(None, "", []))
+                else:
+                    pg_id = step.product_group_ids[0]
+                    pg = next((g for g in config.product_groups if g.product_group_id == pg_id), None)
                     
-                    default_toppings = pg.default_topping_ids or []
-                    self.pizza_configs.append(PizzaConfig(pg_id, default_sku, default_toppings))
+                    if pg:
+                        default_sku = ""
+                        if isinstance(pg.product_skus, list) and pg.product_skus:
+                            default_sku = pg.product_skus[0]
+                        elif isinstance(pg.product_skus, dict) and pg.product_skus:
+                            default_sku = list(pg.product_skus.values())[0]
+                        
+                        default_toppings = pg.default_topping_ids or []
+                        self.pizza_configs.append(PizzaConfig(pg_id, default_sku, default_toppings))
 
         # 2. Apply promo code if provided
         if promo_code:
@@ -283,22 +295,30 @@ class OrderingSkill:
         target_step = ctx.deal_config.steps[step_idx]
         lines = [f"\n🍕 **Pizza #{pizza_index + 1} Configuration** (out of {total})"]
 
-        # 0. Signature Style Selection
+        # 0. Signature Style Selection — show each style with its API-sourced ingredients
         if len(target_step.product_group_ids) > 1:
-            lines.append("**⓪ Choose your Pizza Style**")
+            topping_map = self._build_topping_map()
+            sauce_map = {s.id: s.title for s in ctx.sauces}
+            lines.append("**⓪ Choose your Pizza Style** (tell me the name or Style ID)\n")
             for pg_id in target_step.product_group_ids:
                 pg = next((g for g in ctx.deal_config.product_groups if g.product_group_id == pg_id), None)
-                if pg:
-                    mark = " (Current)" if cfg.product_group_id == pg_id else ""
-                    lines.append(f"   ▸ **{pg.title}**{mark} (Style ID: {pg_id})")
-            lines.append("")
+                if not pg:
+                    continue
+                mark = " ✅ (Current)" if cfg.product_group_id == pg_id else ""
+                lines.append(f"   🍕 **{pg.title}**{mark} (Style ID: `{pg_id}`)")
+                # Sauce
+                if pg.default_sauce_id:
+                    sauce_name = sauce_map.get(pg.default_sauce_id, f"Sauce #{pg.default_sauce_id}")
+                    lines.append(f"      • Sauce: {self._bilingual(sauce_name)}")
+                # Description from API
+                if pg.description:
+                    lines.append(f"      • {pg.description.strip()}")
+                # Default toppings
+                if pg.default_topping_ids:
+                    names = [self._bilingual(topping_map.get(tid, f"#{tid}")) for tid in pg.default_topping_ids]
+                    lines.append(f"      • Toppings: {', '.join(names)}")
+                lines.append("")
 
-        if cfg.is_signature:
-            topping_map = self._build_topping_map()
-            default_names = [topping_map.get(tid, str(tid)) for tid in cfg.toppings]
-            lines.append(f"✨ Style: **{cfg.product_group_id.replace('-', ' ').title()}**")
-            lines.append(f"   Recipe includes: {', '.join(default_names)}")
-            lines.append("   Feel free to tell me if you'd like to modify these.\n")
 
         # 1. SIZE — from API: pg.available_sizes
         pg_id = cfg.product_group_id
@@ -317,7 +337,7 @@ class OrderingSkill:
         if pg and pg.available_types:
             lines.append("   Standard Options (Free):")
             for t in sorted(pg.available_types, key=lambda x: x.sort_order or 0):
-                lines.append(f"   ▸ {t.name} (ID: {t.id})")
+                lines.append(f"   ▸ {self._bilingual(t.name)} (ID: {t.id})")
         # Premium crusts: filter keys that match the current size ID
         size_id = pg.default_size_id if pg else None
         if ctx.premium_crusts and size_id:
@@ -328,7 +348,7 @@ class OrderingSkill:
             if paid:
                 lines.append("   Premium Options (Paid):")
                 for cr in paid:
-                    lines.append(f"   ▸ 💎 {cr.name} (+${cr.price:.2f}, Code: {cr.code})")
+                    lines.append(f"   ▸ 💎 {self._bilingual(cr.name)} (+${cr.price:.2f}, Code: {cr.code})")
         lines.append("")
 
         # 3. CRUST FLAVOR — from API: ctx.crust_flavors
@@ -341,7 +361,7 @@ class OrderingSkill:
             if paid_flavors:
                 lines.append("   Flavor Upgrades (Paid):")
                 for f in paid_flavors:
-                    lines.append(f"   ▸ 💎 {f.name} (+${f.price:.2f}, Code: {f.code})")
+                    lines.append(f"   ▸ 💎 {self._bilingual(f.name)} (+${f.price:.2f}, Code: {f.code})")
             else:
                 lines.append("   ▸ None (Not available at this store for this size)")
         else:
@@ -359,7 +379,7 @@ class OrderingSkill:
                     lines.append(f"   _{grp.description}_")
                 for ins in sorted(grp.instructions, key=lambda x: x.sort_order or 0):
                     default_mark = " (Default)" if ins.id == grp.default_instruction_id else ""
-                    lines.append(f"   ▸ {ins.name}{default_mark} (detail ID: {ins.id})")
+                    lines.append(f"   ▸ {self._bilingual(ins.name)}{default_mark} (detail ID: {ins.id})")
                 lines.append("")
 
         # 5. SAUCE — from API: ctx.sauces
@@ -368,7 +388,7 @@ class OrderingSkill:
         lines.append(f"**{sauce_emoji} Sauce Type**")
         for s in ctx.sauces:
             desc = f" — {s.description}" if s.description else ""
-            lines.append(f"   ▸ {s.title} (ID: {s.id}){desc}")
+            lines.append(f"   ▸ {self._bilingual(s.title)} (ID: {s.id}){desc}")
         lines.append("")
 
         # 6. TOPPINGS — from API: ctx.toppings, grouped by category name from API (no keyword guessing)
@@ -377,12 +397,12 @@ class OrderingSkill:
                 for cat_name, t_list in ctx.toppings.non_cheese_toppings.items():
                     lines.append(f"**🍖 {cat_name}**")
                     for t in t_list:
-                        lines.append(f"   ▸ {t.title} (ID: {t.topping_id})")
+                        lines.append(f"   ▸ {self._bilingual(t.title)} (ID: {t.topping_id})")
                     lines.append("")
             if ctx.toppings.cheese_toppings:
                 lines.append("**🧀 Extra Cheese**")
                 for t in ctx.toppings.cheese_toppings:
-                    lines.append(f"   ▸ {t.title} (ID: {t.topping_id})")
+                    lines.append(f"   ▸ {self._bilingual(t.title)} (ID: {t.topping_id})")
                 lines.append("")
 
         lines.append("---")
@@ -484,10 +504,18 @@ class OrderingSkill:
 
         pc = self.pizza_configs[pizza_index]
 
-        # Update Style/Product Group if provided
-        if "product_group_id" in config:
-            pc.product_group_id = config["product_group_id"]
-        
+        # Force style selection if not yet set
+        if pc.product_group_id is None and not (config.get("style") or config.get("product_group_id")):
+            return "⚠️ Please select a pizza style (e.g., 'The Works') first."
+
+        # Update Style/Product Group — accept 'style' or 'product_group_id'
+        new_group = config.get("style") or config.get("product_group_id")
+        if new_group and new_group != pc.product_group_id:
+            pc.product_group_id = new_group
+            pc.product_configuration_id = 0  # reset; will be resolved by server
+            pc.sauce_id = None               # reset sauce so API default is re-applied below
+            pc.toppings = []                 # reset toppings to new style's defaults
+
         if "product_configuration_id" in config:
             pc.product_configuration_id = config["product_configuration_id"]
 
@@ -655,6 +683,80 @@ class OrderingSkill:
         for cat_list in t.non_cheese_toppings.values():
             for top in cat_list: tm[top.topping_id] = top.title
         return tm
+
+    # UI-only translation table (English name → Chinese). Does NOT affect any API IDs or codes.
+    _ZH: Dict[str, str] = {
+        # Sauces
+        "Original Pizza": "原味番茄酱",
+        "BBQ": "BBQ 烟熏酱",
+        "Alfredo Sauce": "阿尔弗雷多奶油酱",
+        "Spinach Alfredo": "菠菜奶油酱",
+        "Buffalo": "水牛城辣酱",
+        "Ranch": "Ranch 沙拉酱",
+        "Garlic": "大蒜酱",
+        "Mushroom": "蘑菇酱",
+        "Taco": "墨西哥塔可酱",
+        "Donair": "多纳肉酱",
+        "Mambo Sauce": "Mambo 甜辣酱",
+        "Pizza Ranch": "披萨 Ranch 酱",
+        "Roasted Garlic Truffle": "烤蒜松露酱",
+        "Butter Chicken Sauce (Vegetarian)": "黄油鸡肉酱（素）",
+        "Doritos® Cool Ranch® Sauce": "多力多滋酷 Ranch 酱",
+        # Meats
+        "Pepperoni": "意大利辣香肠",
+        "Sausage": "意大利肉肠",
+        "Spicy Italian Sausage": "意大利辣肉肠",
+        "Bacon": "培根",
+        "Canadian Bacon": "加拿大培根",
+        "Beef": "牛肉",
+        "Grilled Chicken": "烤鸡肉",
+        "Philly Steak": "费城牛排",
+        "Anchovies": "凤尾鱼",
+        # Veggies
+        "Pineapple": "菠萝",
+        "Mushrooms": "蘑菇",
+        "Black Olives": "黑橄榄",
+        "Onions": "洋葱",
+        "Green Peppers": "青椒",
+        "Tomatoes": "番茄",
+        "Fresh Spinach": "新鲜菠菜",
+        "Jalapeño Peppers": "墨西哥辣椒",
+        "Banana Peppers": "香蕉辣椒",
+        # Cheese
+        "Extra Cheese": "加量芝士",
+        "3 Cheese Blend": "三色芝士混合",
+        "Parmesan Romano": "帕玛森罗马诺芝士",
+        # Crust Types
+        "Original Crust": "原始饼底",
+        "Thin Crust": "薄脆饼底",
+        "New York Style Crust": "纽约式饼底",
+        "Epic Stuffed Crust": "芝士卷边",
+        "Garlic Epic Stuffed Crust": "大蒜芝士卷边",
+        "Garlic Parmesan Cheese": "大蒜帕玛森风味边",
+        # Bake
+        "Normal Bake": "正常烤制",
+        "Well Done": "烤老一点",
+        # Cut
+        "Normal Cut": "正常切法（8 份）",
+        "Square Cut": "方块切",
+        "Clean Cut": "整洁切",
+        "No Cut": "不切",
+        # Sauce Portion
+        "Light": "少酱",
+        "Normal": "正常酱量",
+        "Extra": "多酱",
+        "None": "不要酱",
+        # Cheese amount
+        "Normal Cheese": "正常芝士",
+        "Light Cheese": "少芝士",
+        "No Cheese": "不要芝士",
+    }
+
+    def _bilingual(self, english: str) -> str:
+        """Returns 'English (中文)' if a translation exists, otherwise just English."""
+        zh = self._ZH.get(english)
+        return f"{english} ({zh})" if zh else english
+
 
     def get_order_summary(self) -> str:
         """Returns a summary of the current configuration for confirmation."""
