@@ -32,18 +32,8 @@ class DealsModule:
         return None
 
     def get_deal_by_id(self, deal_id: int, store_id: int = None) -> Optional[DealConfig]:
-        """Initialize or fetch deal configuration (POST)."""
-        from ..types.deals import DealConfig
-        if not store_id:
-            store_id = self.client.session_data.get("store_id")
-            
-        payload = {"storeId": store_id, "dealId": deal_id}
-        # Note: This is a POST request used to activate or track the deal being configured
-        res = self.client.post_trpc("deals.getDealById", payload, referer="/order/specials")
-        if res.status_code == 200:
-            data = res.json().get("result", {}).get("data", {}).get("json", {})
-            return DealConfig(**data)
-        return None
+        """Fetch deal configuration using the primary GET procedure."""
+        return self.get_deal(deal_id)
 
     def get_product_groups_by_cart(self, store_id: int, deals: List[Dict[str, Any]]) -> Dict[str, DealDetail]:
         """Parse product group configurations corresponding to deals in the cart."""

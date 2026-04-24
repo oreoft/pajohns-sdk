@@ -130,11 +130,17 @@ class PajohnsClient:
         try:
             res = self.session.get(url, headers=self._get_headers(referer), timeout=15)
             logger.debug(f"GET {endpoint} - Res: {res.text[:1000]}")
-            res.raise_for_status()
+            
+            if res.status_code >= 400:
+                self._log_detailed_error(res)
+                res.raise_for_status()
             return res
         except requests.RequestException as e:
-            logger.error(f"Network error on GET {endpoint}: {e}")
-            raise NetworkError(f"Network request failed: {e}") from e
+            error_msg = f"Network error on GET {endpoint}: {e}"
+            if hasattr(e, 'response') and e.response is not None:
+                error_msg += f" | Body: {e.response.text}"
+            logger.error(error_msg)
+            raise NetworkError(error_msg) from e
 
     def login(self, cookie_str: str) -> 'LoginResponse':
         """
