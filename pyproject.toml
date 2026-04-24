@@ -1,7 +1,7 @@
 [project]
 name = "pajohns"
 version = "0.1.0"
-description = "Add your description here"
+description = "Unofficial Python SDK for the Papa John's ordering API"
 readme = "README.md"
 authors = [
     { name = "zouyifan", email = "meetyifan@gmail.com" }
