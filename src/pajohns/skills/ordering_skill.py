@@ -180,28 +180,33 @@ class OrderingSkill:
 
         config = ctx.deal_config
         
-        # Initialize default config for each pizza in the deal
-        # Note: step.quantity is the MAX allowed. We start with 1 per step (user can add more).
-        total_pizzas = len(config.steps) if config.steps else 1
-
+        # 1. Initialize PizzaConfigs correctly
+        # We need to look at each step to see what's required.
         for step in config.steps:
-            pg_id = step.product_group_ids[0]
-            pg = next((g for g in config.product_groups if g.product_group_id == pg_id), None)
-            default_sku = pg.product_skus[0] if pg and pg.product_skus else ""
-            default_toppings = pg.default_topping_ids or [] if pg else []
-            self.pizza_configs.append(PizzaConfig(pg_id, default_sku, default_toppings))
+            # For each unit in quantity, we need a config
+            for _ in range(step.quantity or 1):
+                # Pick the first PG as the initial default, but we'll show all options in UI
+                if not step.product_group_ids:
+                    continue
+                
+                pg_id = step.product_group_ids[0]
+                pg = next((g for g in config.product_groups if g.product_group_id == pg_id), None)
+                
+                if pg:
+                    default_sku = ""
+                    if isinstance(pg.product_skus, list) and pg.product_skus:
+                        default_sku = pg.product_skus[0]
+                    elif isinstance(pg.product_skus, dict) and pg.product_skus:
+                        default_sku = list(pg.product_skus.values())[0]
+                    
+                    default_toppings = pg.default_topping_ids or []
+                    self.pizza_configs.append(PizzaConfig(pg_id, default_sku, default_toppings))
 
-        # Apply promo code if provided
+        # 2. Apply promo code if provided
         if promo_code:
-            res = self.client.post_trpc("cart.applyPromoCode", {
-                "promoCode": promo_code,
-                "currentCartState": self.client.cart._prepare_cart_payload()
-            })
-            if res.status_code == 200:
-                self.client.cart._handle_cart_response(
-                    res.json().get("result", {}).get("data", {})
-                )
+            self.client.cart.apply_promo(promo_code)
 
+        total_pizzas = len(self.pizza_configs)
         lines = [
             f"🍕 **{config.title}**",
             f"_{config.description}_\n" if config.description else "",
@@ -215,22 +220,44 @@ class OrderingSkill:
     # ══════════════════════════════════════
 
     def get_pizza_options(self, pizza_index: int = None) -> str:
-        """Returns all configurable options for Pizza #N."""
+        """Returns all configurable options for Pizza #N, including all available specialty styles."""
         if pizza_index is None:
             pizza_index = self.current_pizza_index
         if not self.deal_context:
             return "⚠️ Please select a deal first."
 
         ctx = self.deal_context
-        cfg = self.pizza_configs[pizza_index] if pizza_index < len(self.pizza_configs) else None
         total = len(self.pizza_configs)
-
+        if pizza_index >= total:
+            return "❌ Pizza index out of range."
+        
+        cfg = self.pizza_configs[pizza_index]
+        step_idx = 0
+        current_count = 0
+        for i, step in enumerate(ctx.deal_config.steps):
+            current_count += (step.quantity or 1)
+            if pizza_index < current_count:
+                step_idx = i
+                break
+        
+        target_step = ctx.deal_config.steps[step_idx]
         lines = [f"\n🍕 **Pizza #{pizza_index + 1} Configuration** (out of {total})"]
 
-        if cfg and cfg.is_signature:
+        # 0. Signature Style Selection
+        if len(target_step.product_group_ids) > 1:
+            lines.append("**⓪ Choose your Pizza Style**")
+            for pg_id in target_step.product_group_ids:
+                pg = next((g for g in ctx.deal_config.product_groups if g.product_group_id == pg_id), None)
+                if pg:
+                    mark = " (Current)" if cfg.product_group_id == pg_id else ""
+                    lines.append(f"   ▸ **{pg.title}**{mark} (Style ID: {pg_id})")
+            lines.append("")
+
+        if cfg.is_signature:
             topping_map = self._build_topping_map()
             default_names = [topping_map.get(tid, str(tid)) for tid in cfg.toppings]
-            lines.append(f"\n✨ This is a **Signature Recipe**, pre-filled with: {', '.join(default_names)}")
+            lines.append(f"✨ Style: **{cfg.product_group_id.replace('-', ' ').title()}**")
+            lines.append(f"   Recipe includes: {', '.join(default_names)}")
             lines.append("   Feel free to tell me if you'd like to modify these.\n")
 
         # 1. SIZE
