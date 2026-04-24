@@ -125,8 +125,18 @@ class OrderingSkill:
     # Phase 2: Deals
     # ══════════════════════════════════════
 
+    def set_order_type(self, order_type: str) -> str:
+        """Switch between CARRYOUT and DELIVERY. Must be called before adding to cart."""
+        normalized = order_type.strip().upper()
+        if normalized not in ("CARRYOUT", "DELIVERY"):
+            return f"❌ Invalid order type '{order_type}'. Must be CARRYOUT or DELIVERY."
+        self.client.session_data["order_type"] = normalized
+        self.client.cart.empty()  # Reset cart so the new order type takes effect
+        label = "自取 (Carryout)" if normalized == "CARRYOUT" else "外送 (Delivery)"
+        return f"✅ Order type switched to **{label}**. Cart has been reset."
+
     def get_all_deals(self, hint: str = "") -> str:
-        """Lists all deals for the current store, with optional AI recommendation."""
+        """Lists all deals for the current store with full name, price and description."""
         sid = self.current_store_id or self.client.session_data.get("store_id")
         if not sid:
             return "⚠️ Please confirm your store before viewing deals."
@@ -137,14 +147,14 @@ class OrderingSkill:
 
         lines = ["🎉 **Available Deals at this Store** (Enter index or Deal ID to select):\n"]
         for i, d in enumerate(deals, 1):
-            price_str = f" — {d.display_price}" if d.display_price else ""
-            lines.append(f"  {i}. **[{d.deal_id}]** {d.title}{price_str}")
+            price_str = f"${d.display_price}" if d.display_price else "Price N/A"
+            lines.append(f"  {i}. **[{d.deal_id}] {d.title}** — {price_str}")
             if d.description:
-                desc = d.description[:80] + "..." if len(d.description) > 80 else d.description
-                lines.append(f"       _{desc}_")
+                lines.append(f"     _{d.description.strip()}_")
+            lines.append("")  # blank line between deals for readability
 
         if hint:
-            lines.append(f"\n💡 Based on your request '{hint}', I recommend looking at Pizza or Bundle deals.")
+            lines.append(f"💡 Based on your request '{hint}', I recommend looking at Pizza or Bundle deals.")
 
         return "\n".join(lines)
 
@@ -533,14 +543,31 @@ class OrderingSkill:
                 promo_code=self.promo_code or ""
             )
             if result:
-                total = result.grand_total or 0
-                return (
-                    f"🎉 **Added to Cart Successfully!**\n\n"
-                    f"💰 **Current Cart Total: ${total:.2f}**\n\n"
-                    f"---\n"
-                    f"If the price looks good, type '**Generate Payment Link**' or '**PayPal**' to finish.\n"
-                    f"Need changes? Just let me know which pizza to adjust."
-                )
+                # add_deal response already contains price via _handle_cart_response — no extra request needed
+                p = self.client.cart_price
+
+                lines = ["🎉 **Added to Cart Successfully!**\n"]
+                if p:
+                    lines.append("💰 **Price Breakdown (from API)**")
+                    if p.total_before_discounts: lines.append(f"   • Original Price:   ${p.total_before_discounts:.2f}")
+                    if p.total_savings:          lines.append(f"   • Deal Savings:    -${p.total_savings:.2f}")
+                    if p.food_total:             lines.append(f"   • Food Subtotal:    ${p.food_total:.2f}")
+                    if p.discount_total:         lines.append(f"   • Discount:        -${p.discount_total:.2f}")
+                    for fee in (p.fee_list or []):
+                        desc = fee.get("description", "Fee")
+                        amt  = fee.get("amount", 0)
+                        if amt: lines.append(f"   • {desc}: ${amt:.2f}")
+                    if p.tax_total:              lines.append(f"   • Tax:              ${p.tax_total:.2f}")
+                    if p.tip:                    lines.append(f"   • Tip:              ${p.tip:.2f}")
+                    lines.append(f"\n   **Grand Total: ${p.grand_total:.2f}**")
+                else:
+                    lines.append(f"   **Grand Total: ${result.grand_total:.2f}**")
+
+                lines.append("\n---")
+                lines.append("If the price looks good, type '**Generate Payment Link**' or '**PayPal**' to finish.")
+                lines.append("Need changes? Just let me know which pizza to adjust.")
+                return "\n".join(lines)
+
             return "❌ Failed to add to cart. No data returned from server."
         except Exception as e:
             err = str(e)
@@ -552,6 +579,7 @@ class OrderingSkill:
                 f"- Deal is no longer available at this store\n\n"
                 f"Please tell me how you'd like to adjust the order."
             )
+
 
     # ══════════════════════════════════════
     # Phase 6: Payment
