@@ -274,7 +274,7 @@ class CartModule:
                 
             formatted_products.append(formatted_p)
 
-        # 5. Build Payload
+        # 5. Build Payload (Flatten products to the top level under json)
         discount_promos = []
         if self.client.cart_state:
             # Inherit existing promos in cart
@@ -287,22 +287,23 @@ class CartModule:
             ]
 
         payload = {
-            "dealId": deal_id,
-            "quantity": quantity,
-            "currentCartState": self._prepare_cart_payload(options={"discountPromos": discount_promos}),
-            "promoCode": promo_code,
-            "products": formatted_products,
-            "vendorRewardId": None
-        }
-        
-        # 6. Build tRPC payload
-        raw_payload = {
-            "json": payload,
-            "meta": {"values": {"vendorRewardId": ["undefined"]}}
+            "json": {
+                "dealId": deal_id,
+                "quantity": quantity,
+                "products": formatted_products,
+                "currentCartState": self._prepare_cart_payload(options={"discountPromos": discount_promos}),
+                "promoCode": promo_code,
+                "vendorRewardId": None
+            },
+            "meta": {
+                "values": {
+                    "vendorRewardId": ["undefined"]
+                }
+            }
         }
         
         logger.debug(f"📤 Sending add-to-cart (Deal: {deal_id}): {promo_code}")
-        res = self.client.post_trpc("cart.addToCartWithDeal", raw_payload)
+        res = self.client.post_trpc("cart.addToCartWithDeal", payload)
         
         if res.status_code == 200:
             data = res.json().get("result", {}).get("data", {})
@@ -318,15 +319,20 @@ class CartModule:
             key = k.replace("_", "") if "_" in k else k
             raw_product[key] = v
             
-        payload = self._format_product(raw_product)
-        payload["currentCartState"] = self._prepare_cart_payload()
+        formatted_product = self._format_product(raw_product)
+        
+        # Wrapper for tRPC cart.addToCart
+        payload = {
+            "json": {
+                **formatted_product,
+                "currentCartState": self._prepare_cart_payload()
+            }
+        }
              
         res = self.client.post_trpc("cart.addToCart", payload)
         if res.status_code == 200:
             data = res.json().get("result", {}).get("data", {}).get("json", {})
             return self._handle_cart_response(data)
-        else:
-            logger.error(f"Add item failed: {res.status_code} - {res.text}")
         return None
 
     def remove(self, shopcart_item_id: str) -> Optional[CartState]:

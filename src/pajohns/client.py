@@ -88,9 +88,10 @@ class PajohnsClient:
         try:
             final_payload = payload if "json" in payload else {"json": payload}
             res = self.session.post(url, headers=self._get_headers(referer), json=final_payload, timeout=15)
+            
             if res.status_code >= 400:
-                logger.error(f"tRPC Error {res.status_code}: {res.text}")
-            res.raise_for_status()
+                self._log_detailed_error(res)
+                res.raise_for_status()
             return res
         except requests.RequestException as e:
             error_msg = f"Network request failed: {e}"
@@ -98,6 +99,28 @@ class PajohnsClient:
                 error_msg += f" | Body: {e.response.text}"
             logger.error(error_msg)
             raise NetworkError(error_msg) from e
+
+    def _log_detailed_error(self, response: requests.Response):
+        """Attempts to parse and log detailed Zod/API errors from tRPC responses."""
+        try:
+            data = response.json()
+            err = data.get("error", {}).get("json", {})
+            msg = err.get("message", "")
+            
+            # Often the message is a stringified JSON array from Zod
+            if msg and msg.startswith("["):
+                try:
+                    zod_errors = json.loads(msg)
+                    logger.error("❌ API Validation Error (Zod):")
+                    for ze in zod_errors:
+                        path = ".".join(map(str, ze.get("path", [])))
+                        logger.error(f"  - [{path}]: {ze.get('message')} (Expected: {ze.get('expected')})")
+                except:
+                    logger.error(f"❌ API Error: {msg}")
+            else:
+                logger.error(f"❌ tRPC Error {response.status_code}: {response.text}")
+        except:
+            logger.error(f"❌ HTTP Error {response.status_code}: {response.text}")
 
     def get_trpc(self, endpoint: str, params: Dict[str, Any], referer: str = "/"):
         input_str = json.dumps({"json": params}, separators=(',', ':'))
